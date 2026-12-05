@@ -4,14 +4,29 @@
     const cache = new Map();
     const art = {};
     const atlases = {};
+    const sprites = {};
+    const animationSheets = {};
     const resourceCells = { tree:0, palm:1, coconut_palm:1, rock_node:2, bush:3, berry_bush:4, mushroom_spot:5, branch_pile:6, fiber_plant:7, stump:8 };
     const buildingCells = { campfire:0, shelter:1, wooden_house:2, chest:3, workbench:4, rain_collector:5, dog_house:6, garden:7, solar_panel:8 };
-    const ready = Promise.all(['terrain', 'resources', 'buildings', 'animals-wild', 'animals-farm', 'player', 'aircraft'].map(name => new Promise(resolve => {
+    const atlasReady = ['terrain', 'resources', 'buildings', 'animals-wild', 'animals-farm', 'player', 'aircraft'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { atlases[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Texture atlas unavailable: ${name}`); resolve(false); };
         image.src = `assets/textures/${name}-atlas.png`;
-    })));
+    }));
+    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter'].map(name => new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => { sprites[name] = image; resolve(true); };
+        image.onerror = () => { console.warn(`Sprite unavailable: ${name}`); resolve(false); };
+        image.src = `assets/sprites/${name}.png`;
+    }));
+    const animationReady = ['buggy', 'ghost', 'zombie', 'portal'].map(name => new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => { animationSheets[name] = image; resolve(true); };
+        image.onerror = () => { console.warn(`Animation sheet unavailable: ${name}`); resolve(false); };
+        image.src = `assets/animations/${name}.png`;
+    }));
+    const ready = Promise.all([...atlasReady, ...spriteReady, ...animationReady]);
     // One simulation clock: render calls never advance time, and pausing freezes all effects.
     let animationTime = 0;
     let animalMotion = new WeakMap();
@@ -233,6 +248,20 @@
     window.GameTextures = {
         ready,
         get time() { return animationTime; },
+        drawSprite(ctx, name, x, y, width, height) {
+            const image = sprites[name];
+            if (!image || !image.complete || !image.naturalWidth) return false;
+            ctx.drawImage(image, x, y, width, height);
+            return true;
+        },
+        drawAnimation(ctx, name, x, y, width, height, frame) {
+            const image = animationSheets[name];
+            if (!image || !image.complete || !image.naturalWidth) return false;
+            const index = ((Math.floor(frame) % 4) + 4) % 4;
+            const sw = image.naturalWidth / 2, sh = image.naturalHeight / 2;
+            ctx.drawImage(image, (index % 2) * sw, Math.floor(index / 2) * sh, sw, sh, x, y, width, height);
+            return true;
+        },
         advance(dt) { if (Number.isFinite(dt) && dt > 0) animationTime += Math.min(dt, 0.1); },
         resetAnimation() { animationTime = 0; animalMotion = new WeakMap(); playerMotion = new WeakMap(); planeFlights = new WeakMap(); },
         observeAnimal(animal) {

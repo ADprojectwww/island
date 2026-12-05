@@ -1,0 +1,23 @@
+.anomaly-dialog[hidden] { display: none; }
+.in-anomaly-realm .side-buttons > button:not(#btn-toggle-inv) { display: none; }
+.anomaly-dialog {
+    position: fixed; inset: 0; z-index: 1100;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding: 24px; background: rgba(3, 10, 16, .62);
+    touch-action: auto;
+}
+.anomaly-dialog-card {
+    width: min(720px, 100%); max-height: min(78vh, 650px); overflow-y: auto;
+    padding: 26px 30px; border: 1px solid rgba(146, 231, 222, .5);
+    border-radius: 6px; color: #ecf9f4;
+    background: linear-gradient(145deg, rgba(12, 35, 41, .98), rgba(14, 20, 35, .98));
+    box-shadow: 0 16px 80px rgba(0, 0, 0, .65), 0 0 35px rgba(103, 232, 215, .12);
+    user-select: text; -webkit-user-select: text; touch-action: pan-y;
+}
+.anomaly-dialog-kicker { color: #8ee9da; font-size: 10px; font-weight: 700; letter-spacing: .22em; }
+.anomaly-dialog h2 { margin: 10px 0 12px; font-family: Georgia, serif; color: #fff2d5; font-size: 27px; }
+.anomaly-dialog p { color: #d3e1dc; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+.anomaly-dialog-choices { display: grid; gap: 7px; margin-top: 19px; }
+.anomaly-dialog-choices button { padding: 11px 14px; border: 1px solid rgba(151, 222, 209, .25); border-radius: 3px; background: rgba(70, 119, 113, .16); color: #f1fff7; text-align: left; cursor: pointer; font: inherit; }
+.anomaly-dialog-choices button:hover, .anomaly-dialog-choices button:focus-visible { outline: none; background: rgba(99, 192, 176, .3); border-color: #8ee9da; }
+@media (max-width: 600px) { .anomaly-dialog { padding: 10px; } .anomaly-dialog-card { padding: 19px; max-height: 72vh; } .anomaly-dialog h2 { font-size: 22px; } }

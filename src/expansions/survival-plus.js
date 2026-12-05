@@ -301,11 +301,13 @@
                     const pos = camera.worldToScreen(g.x, g.y);
                     ctx.save();
                     ctx.globalAlpha = 0.65;
+                    if (!window.GameTextures?.drawAnimation(ctx, 'ghost', pos.x - 24, pos.y - 38, 48, 60, (window.GameTextures?.time || 0) * 5)) {
                     ctx.fillStyle = cv.cursed ? '#C084FC' : '#6EE7B7';
                     ctx.beginPath(); ctx.arc(pos.x, pos.y - 6, 8, 0, Math.PI * 2); ctx.fill();
                     ctx.fillRect(pos.x - 6, pos.y + 2, 12, 12);
+                    }
                     ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
-                    ctx.fillText(g.name, pos.x, pos.y - 18);
+                    ctx.fillStyle = '#e5fcfa'; ctx.fillText(g.name, pos.x, pos.y - 35);
                     ctx.restore();
                 }
             }
@@ -313,9 +315,10 @@
             // 3) Портал Часового розлому
             if (camera.isVisible(this.timeRift.x, this.timeRift.y, 60)) {
                 const pos = camera.worldToScreen(this.timeRift.x, this.timeRift.y);
-                const rot = performance.now() / 500;
+                const rot = (window.GameTextures?.time || 0) * 2;
                 ctx.save();
                 ctx.translate(pos.x, pos.y);
+                if (!window.GameTextures?.drawAnimation(ctx, 'portal', -32, -45, 64, 65, (window.GameTextures?.time || 0) * 4)) {
                 ctx.rotate(rot);
                 ctx.strokeStyle = this.timeRift.inPast ? '#F59E0B' : '#22D3EE';
                 ctx.lineWidth = 4;
@@ -323,10 +326,11 @@
                 ctx.rotate(-rot * 2);
                 ctx.strokeStyle = '#A5F3FC';
                 ctx.beginPath(); ctx.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2); ctx.stroke();
+                }
                 ctx.restore();
                 ctx.save();
                 ctx.fillStyle = '#A5F3FC'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-                ctx.fillText(this.timeRift.inPast ? '🌀 [E] Повернутися в сьогодення' : '⏳ [E] Часовий розлом', pos.x, pos.y - 26);
+                ctx.fillText(this.timeRift.inPast ? '🌀 [E] Повернутися в сьогодення' : '⏳ [E] Часовий розлом', pos.x, pos.y - 43);
                 ctx.restore();
             }
 

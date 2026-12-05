@@ -136,6 +136,7 @@ class InputManager {
         }
     }
     handleTouch(e) {
+        if (e.target instanceof Element && e.target.closest('.anomaly-dialog')) return;
         e.preventDefault();
         this.joystickActive = false;
         this.joystickDir = { x: 0, y: 0 };
@@ -977,6 +978,10 @@ class PirateManager {
             ctx.rotate(pirate.heading);
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
             ctx.beginPath(); ctx.ellipse(2, 12, 27, 7, 0, 0, Math.PI * 2); ctx.fill();
+            if (window.GameTextures?.drawSprite(ctx, 'pirate-boat', -48, -45, 96, 76)) {
+                ctx.restore();
+                continue;
+            }
             ctx.fillStyle = '#3E2723';
             ctx.beginPath(); ctx.moveTo(-28, 2); ctx.lineTo(-18, 10); ctx.lineTo(20, 10); ctx.lineTo(30, 2); ctx.lineTo(20, -5); ctx.lineTo(-18, -5); ctx.closePath(); ctx.fill();
             ctx.fillStyle = '#111827'; ctx.fillRect(-5, -34, 4, 32);
@@ -1085,8 +1090,14 @@ class NightZombieManager {
             if (!camera.isVisible(zombie.x, zombie.y, 40)) continue;
             const pos = camera.worldToScreen(zombie.x, zombie.y);
             ctx.save();
-            ctx.translate(pos.x, pos.y + Math.sin(zombie.step) * 1.5);
+            ctx.translate(pos.x, pos.y + Math.sin(zombie.step || 0) * 1.5);
             ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(0, 12, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+            const zombieFrame = Math.floor((zombie.step || 0) * 1.5);
+            if (window.GameTextures?.drawAnimation(ctx, 'zombie', -24, -40, 48, 65, zombieFrame) ||
+                window.GameTextures?.drawSprite(ctx, 'zombie', -24, -40, 48, 65)) {
+                ctx.restore();
+                continue;
+            }
             ctx.fillStyle = '#475F3A'; ctx.fillRect(-8, -5, 16, 20);
             ctx.fillStyle = '#7A9B55'; ctx.beginPath(); ctx.arc(0, -12, 10, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#EF4444'; ctx.fillRect(-5, -14, 3, 3); ctx.fillRect(3, -14, 3, 3);
@@ -1707,28 +1718,32 @@ class Game {
                 const pos = this.camera.worldToScreen(p.x, p.y);
                 this.ctx.fillStyle = 'rgba(0,0,0,0.3)';
                 this.ctx.beginPath(); this.ctx.ellipse(pos.x, pos.y + 10, 10, 5, 0, 0, Math.PI * 2); this.ctx.fill();
+                if (!window.GameTextures?.drawSprite(this.ctx, 'pirate', pos.x - 25, pos.y - 47, 50, 64)) {
                 this.ctx.fillStyle = '#DC2626';
                 this.ctx.fillRect(pos.x - 8, pos.y - 6, 16, 16);
                 this.ctx.fillStyle = '#FBBF24';
                 this.ctx.beginPath(); this.ctx.arc(pos.x, pos.y - 10, 7, 0, Math.PI * 2); this.ctx.fill();
                 this.ctx.fillStyle = '#1E293B';
                 this.ctx.fillRect(pos.x - 11, pos.y - 18, 22, 5);
+                }
                 this.ctx.fillStyle = '#EF4444';
-                this.ctx.fillRect(pos.x - 12, pos.y - 24, 24, 3);
+                this.ctx.fillRect(pos.x - 12, pos.y - 48, 24, 3);
                 this.ctx.fillStyle = '#22C55E';
-                this.ctx.fillRect(pos.x - 12, pos.y - 24, 24 * (p.health / p.maxHealth), 3);
+                this.ctx.fillRect(pos.x - 12, pos.y - 48, 24 * (p.health / p.maxHealth), 3);
             }
         }
 
         // Draw Rescue Helicopter
         if (this.helicopter && this.camera.isVisible(this.helicopter.x, this.helicopter.y)) {
             const pos = this.camera.worldToScreen(this.helicopter.x, this.helicopter.y);
+            if (!window.GameTextures?.drawSprite(this.ctx, 'helicopter', pos.x - 64, pos.y - 46, 128, 92)) {
             this.ctx.fillStyle = '#1E3A8A';
             this.ctx.fillRect(pos.x - 28, pos.y - 16, 56, 32);
             this.ctx.fillStyle = '#3B82F6';
             this.ctx.fillRect(pos.x + 12, pos.y - 12, 16, 24);
             this.ctx.fillStyle = '#1E293B';
             this.ctx.fillRect(pos.x - 52, pos.y - 6, 26, 12);
+            }
             this.helicopter.rotorAngle = (window.GameTextures?.time || 0) * 21;
             this.ctx.strokeStyle = '#94A3B8'; this.ctx.lineWidth = 4;
             this.ctx.beginPath();

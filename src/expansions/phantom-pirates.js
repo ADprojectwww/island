@@ -85,7 +85,7 @@
                 s.alpha = Math.min(1, s.alpha + dt * 0.5);
 
                 // Анімація гойдання
-                s.angle = Math.sin(performance.now() / 1200) * 0.08;
+                s.angle = Math.sin((window.GameTextures?.time || 0) / 1.2) * 0.08;
 
                 // Коли таймер вийшов — відправляємо
                 if (s.timer <= 0 || !this._isNight()) {
@@ -352,7 +352,7 @@
             ctx.fillText('💀', -10, 6);
 
             // Пульсуюче сяйво
-            const glow = Math.abs(Math.sin(performance.now() / 700));
+            const glow = Math.abs(Math.sin((window.GameTextures?.time || 0) / 0.7));
             ctx.strokeStyle = `rgba(139,92,246,${glow * 0.6})`;
             ctx.lineWidth = 3 + glow * 4;
             ctx.beginPath();
@@ -410,7 +410,7 @@
 
                 // Ефект прозорості — частинки
                 if (pirate.phantomAlpha !== undefined) {
-                    const t = performance.now() / 400;
+                    const t = (window.GameTextures?.time || 0) / 0.4;
                     ctx.globalAlpha = alpha * 0.5;
                     ctx.fillStyle = '#A855F7';
                     for (let k = 0; k < 4; k++) {
@@ -614,7 +614,7 @@
 
                 // Частинки
                 ctx.fillStyle = 'rgba(196,181,253,0.8)';
-                const t = performance.now() / 500;
+                const t = (window.GameTextures?.time || 0) / 0.5;
                 for (let k = 0; k < 3; k++) {
                     const angle = t + k * 2.1;
                     const r = s * 0.22;

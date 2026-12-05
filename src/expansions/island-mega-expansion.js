@@ -1941,11 +1941,13 @@
                     if (!w.active || !camera.isVisible(w.x, w.y)) continue;
                     const wsp = camera.worldToScreen(w.x, w.y);
                     ctx.save();
+                    if (!window.GameTextures?.drawAnimation(ctx, 'ghost', wsp.x - 24, wsp.y - 39 + Math.sin((window.GameTextures?.time || 0) * 3) * 3, 48, 60, (window.GameTextures?.time || 0) * 5)) {
                     ctx.fillStyle = 'rgba(168, 85, 247, 0.7)';
                     ctx.beginPath(); ctx.arc(wsp.x, wsp.y + Math.sin(time * 6) * 3, 14, 0, Math.PI * 2); ctx.fill();
                     ctx.fillStyle = '#F43F5E';
                     ctx.beginPath(); ctx.arc(wsp.x - 4, wsp.y - 2, 2.5, 0, Math.PI * 2);
                     ctx.arc(wsp.x + 4, wsp.y - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+                    }
                     ctx.restore();
                 }
             }
@@ -1963,6 +1965,11 @@
                 ctx.moveTo(18, -6); ctx.lineTo(130, -35); ctx.lineTo(130, 35); ctx.lineTo(18, 6);
                 ctx.closePath(); ctx.fill();
 
+                // PNG sprite falls back to the original Canvas drawing while loading.
+                const driving = p?.inBuggy && Math.abs(this.buggy.speed) > 5;
+                const textured = window.GameTextures?.drawAnimation(ctx, 'buggy', -39, -30, 78, 60, driving ? (window.GameTextures?.time || 0) * 7 : 0) ||
+                    window.GameTextures?.drawSprite(ctx, 'buggy', -39, -30, 78, 60);
+                if (!textured) {
                 // 4 великі позашляхові колеса
                 ctx.fillStyle = '#0F172A';
                 ctx.fillRect(-18, -16, 12, 7); // заднє ліве
@@ -1987,6 +1994,12 @@
                 // Вихлопна труба
                 ctx.fillStyle = '#475569';
                 ctx.fillRect(-18, -2, 4, 4);
+                }
+                if (textured && p && p.inBuggy) {
+                    ctx.fillStyle = '#476a50';
+                    ctx.strokeStyle = '#253930'; ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.arc(-2, -4, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                }
 
                 ctx.restore();
 
@@ -3088,6 +3101,8 @@
             }
 
             if (itemId === 'buggy_item') {
+                if (window.GameTextures?.drawAnimation(ctx, 'buggy', x, y, s, s, 0)) return;
+                if (window.GameTextures?.drawSprite(ctx, 'buggy', x, y, s, s)) return;
                 ctx.save();
                 ctx.fillStyle = '#D97706'; ctx.fillRect(cx - s*0.28, cy - s*0.14, s*0.56, s*0.28);
                 ctx.fillStyle = '#0F172A';
