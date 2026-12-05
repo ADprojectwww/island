@@ -7,7 +7,7 @@
 //  4. Система репутації (Пірати, Місцеві, Природа + вибір союзників)
 //  5. Статистика виживання (Панель рекордів)
 //  6. Режим Хардкор (1 життя + регенерація світу з тим самим сідом)
-//  7. Кооператив (2-4 гравці через BroadcastChannel або WebRTC P2P)
+//  7. Відображення гравців у сусідніх вкладках через BroadcastChannel
 // ============================================================
 (function () {
     'use strict';
@@ -347,13 +347,18 @@
             }
         }
 
-        // ── КООПЕРАТИВ: BroadcastChannel + WebRTC P2P ──────────
+        // ── ВІДОБРАЖЕННЯ ГРАВЦІВ У СУСІДНІХ ВКЛАДКАХ ──────────
         enableCoopBroadcast(roomName) {
             this.coop.room = roomName || 'island-coop-1';
             if (this.coop.channel) this.coop.channel.close();
             if (typeof BroadcastChannel !== 'undefined') {
                 this.coop.channel = new BroadcastChannel('island_coop_' + this.coop.room);
                 this.coop.channel.onmessage = (ev) => this._handleCoopMsg(ev.data);
+            }
+            if (!this.coop.channel) {
+                this.coop.enabled = false;
+                this.game.showNotification('Браузер не підтримує з’єднання між вкладками.', 'error');
+                return;
             }
             this.coop.enabled = true;
             this.game.showNotification(`👥 Кооператив увімкнено! Кімната: ${this.coop.room}`, 'success');
@@ -479,11 +484,11 @@
         }
 
         openCoopModal() {
-            const modal = ensureModal('modal-coop', '👥 Кооператив (2-4 гравці)');
+            const modal = ensureModal('modal-coop', '👥 Гравці у вкладках');
             const body = modal.querySelector('.sp-body');
             const peersCount = Object.keys(this.coop.peers).length;
             body.innerHTML = `
-                <p style="color:#CBD5E1;font-size:13px;margin-top:0;">Грайте разом із друзями у сусідніх вкладках браузера (BroadcastChannel) або по мережі через WebRTC-код!</p>
+                <p style="color:#CBD5E1;font-size:13px;margin-top:0;">Показуйте позиції гравців у вкладках одного браузера. Світ, предмети та прогрес залишаються окремими. Мережева гра між пристроями ще недоступна.</p>
                 <div style="display:flex;gap:8px;margin-bottom:10px;">
                     <input id="coop-room-input" value="${this.coop.room}" style="flex:1;padding:8px;border-radius:6px;border:1px solid #475569;background:#0F172A;color:#fff;" placeholder="Назва кімнати">
                     <button id="btn-coop-join" style="padding:8px 14px;background:#0284C7;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">Увімкнути</button>
@@ -531,17 +536,41 @@
         Game.prototype.init = function () {
             origInit.call(this);
             this.survivalPlus = new SurvivalPlusSystem(this);
-            // У Хардкор-режимі застосовуємо збережений сід острова
-            if (window.ISLAND_HARDCORE_MODE && this.world) {
-                this.world.noise = new window.ValueNoise(window.ISLAND_HARDCORE_SEED);
-                this.world.generate();
+        };
+
+        const origCollectSaveData = Game.prototype.collectSaveData;
+        Game.prototype.collectSaveData = function (data) {
+            data = origCollectSaveData.call(this, data);
+            data.hardcoreMode = !!window.ISLAND_HARDCORE_MODE;
+            data.hardcoreSeed = window.ISLAND_HARDCORE_SEED;
+            if (this.survivalPlus) {
+                const s = this.survivalPlus;
+                data.survivalPlus = {
+                    spirit: s.spirit, cursedVillage: s.cursedVillage,
+                    timeRift: s.timeRift, reputation: s.reputation, stats: s.stats
+                };
             }
+            return data;
         };
 
         const origLoad = Game.prototype.loadFromSave;
         Game.prototype.loadFromSave = function () {
             origLoad.call(this);
-            if (!this.survivalPlus) this.survivalPlus = new SurvivalPlusSystem(this);
+            const data = window.SaveManager ? window.SaveManager.load() : null;
+            if (!data) return;
+            if (this.survivalPlus?.coop.channel) this.survivalPlus.coop.channel.close();
+            this.survivalPlus = new SurvivalPlusSystem(this);
+            if (data.survivalPlus) {
+                for (const key of ['spirit', 'cursedVillage', 'timeRift', 'reputation', 'stats']) {
+                    if (data.survivalPlus[key]) {
+                        this.survivalPlus[key] = { ...this.survivalPlus[key], ...data.survivalPlus[key] };
+                    }
+                }
+            }
+            window.ISLAND_HARDCORE_MODE = data.hardcoreMode === true;
+            if (Number.isFinite(data.hardcoreSeed)) window.ISLAND_HARDCORE_SEED = data.hardcoreSeed;
+            const button = document.getElementById('btn-hardcore-toggle');
+            if (button) button.textContent = window.ISLAND_HARDCORE_MODE ? '💀 Хардкор (1 життя): УВІМК' : '💀 Хардкор (1 життя): ВИМК';
         };
 
         const origUpdate = Game.prototype.update;
@@ -549,15 +578,6 @@
             origUpdate.call(this, dt);
             if (this.survivalPlus) this.survivalPlus.update(dt);
 
-            // Перевірка смерті в режимі Хардкор
-            if (window.ISLAND_HARDCORE_MODE && this.player && this.player.health <= 0) {
-                this.running = false;
-                if (window.SaveManager) window.SaveManager.deleteSave();
-                alert('💀 ХАРДКОР: Ви загинули! Острів буде згенеровано заново з тим самим сідом.');
-                localStorage.setItem('island_hardcore_seed', String(window.ISLAND_HARDCORE_SEED));
-                this.init();
-                this.start();
-            }
         };
 
         const origRender = Game.prototype.render;
@@ -623,7 +643,7 @@
             };
             addSideBtn('btn-toggle-reputation', '⚖️', 'Репутація фракцій', () => window.game?.survivalPlus?.openReputationModal());
             addSideBtn('btn-toggle-stats', '📊', 'Статистика виживання', () => window.game?.survivalPlus?.openStatsModal());
-            addSideBtn('btn-toggle-coop', '👥', 'Кооператив (2-4 гравці)', () => window.game?.survivalPlus?.openCoopModal());
+            addSideBtn('btn-toggle-coop', '👥', 'Гравці у вкладках', () => window.game?.survivalPlus?.openCoopModal());
         }
     });
 

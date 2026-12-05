@@ -526,13 +526,11 @@
             }
         };
 
-        const gameSave = window.Game.prototype.saveGame;
-        window.Game.prototype.saveGame = function() {
-            gameSave.call(this);
-            if (!window.SaveManager || !this.viralFogSystem) return;
-            const data = window.SaveManager.load() || {};
-            data.viralFogSystem = this.viralFogSystem.serialize();
-            window.SaveManager.save(data);
+        const collectSaveData = window.Game.prototype.collectSaveData;
+        window.Game.prototype.collectSaveData = function(data) {
+            data = collectSaveData.call(this, data);
+            if (this.viralFogSystem) data.viralFogSystem = this.viralFogSystem.serialize();
+            return data;
         };
 
         const gameUpdate = window.Game.prototype.update;

@@ -1174,17 +1174,16 @@
             }
         };
 
-        const origSave = Game.prototype.saveGame;
-        Game.prototype.saveGame = function() {
-            origSave.call(this);
-            if (!window.SaveManager || !this.ultimateSystem) return;
-            const raw = window.SaveManager.load() || {};
+        const origCollectSaveData = Game.prototype.collectSaveData;
+        Game.prototype.collectSaveData = function(data) {
+            const raw = origCollectSaveData.call(this, data);
+            if (!this.ultimateSystem) return raw;
             raw.ultimateSystem = Object.fromEntries(
                 Object.entries(this.ultimateSystem)
                     .filter(([key]) => key !== 'game')
                     .map(([key, value]) => [key, key === 'crops' ? Array.from(value.entries()) : value])
             );
-            window.SaveManager.rawSave(raw);
+            return raw;
         };
 
         // Патч Game.update

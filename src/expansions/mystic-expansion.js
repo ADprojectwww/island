@@ -1070,15 +1070,14 @@
             }
         };
 
-        const origSave = Game.prototype.saveGame;
-        Game.prototype.saveGame = function() {
-            origSave.call(this);
-            if (!window.SaveManager || !this.mysticSystem) return;
-            const raw = window.SaveManager.load() || {};
+        const origCollectSaveData = Game.prototype.collectSaveData;
+        Game.prototype.collectSaveData = function(data) {
+            const raw = origCollectSaveData.call(this, data);
+            if (!this.mysticSystem) return raw;
             raw.mysticSystem = Object.fromEntries(
                 Object.entries(this.mysticSystem).filter(([key]) => key !== 'game')
             );
-            window.SaveManager.rawSave(raw);
+            return raw;
         };
 
         // Патч Game.update

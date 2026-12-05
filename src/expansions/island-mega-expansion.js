@@ -2615,11 +2615,10 @@
         };
 
         // Патч збереження (Save)
-        const origSave = Game.prototype.saveGame;
-        Game.prototype.saveGame = function() {
-            origSave.call(this);
-            if (!window.SaveManager || !this.megaSystem) return;
-            const raw = window.SaveManager.load() || {};
+        const origCollectSaveData = Game.prototype.collectSaveData;
+        Game.prototype.collectSaveData = function(data) {
+            const raw = origCollectSaveData.call(this, data);
+            if (!this.megaSystem) return raw;
             raw.megaSystem = {
                 sanity: this.megaSystem.sanity,
                 timeSinceLastSleep: this.megaSystem.timeSinceLastSleep || 0,
@@ -2630,7 +2629,7 @@
                 discoveredLore: this.megaSystem.discoveredLore,
                 bosses: this.megaSystem.bosses.map(b => ({ id: b.id, health: b.health, active: b.active }))
             };
-            window.SaveManager.rawSave(raw);
+            return raw;
         };
 
         // Патч завантаження (Load)

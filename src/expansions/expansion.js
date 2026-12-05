@@ -552,16 +552,14 @@ window.BunkerSystem = class BunkerSystem {
     };
 
     // Збереження
-    const origSave = Game.prototype.saveGame;
-    Game.prototype.saveGame = function() {
-        origSave.call(this);
-        if (!window.SaveManager) return;
-        const raw = window.SaveManager.load() || {};
+    const origCollectSaveData = Game.prototype.collectSaveData;
+    Game.prototype.collectSaveData = function(data) {
+        const raw = origCollectSaveData.call(this, data);
         if (this.fogOfWar)      raw.fogOfWar      = this.fogOfWar.serialize();
         if (this.diseaseSystem) raw.diseaseSystem  = this.diseaseSystem.serialize();
         if (this.electricSystem)raw.electricSystem = this.electricSystem.serialize();
         if (this.bunkerSystem)  raw.bunkerSystem   = this.bunkerSystem.serialize();
-        window.SaveManager.rawSave(raw);
+        return raw;
     };
 })();
 

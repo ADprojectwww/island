@@ -1146,6 +1146,7 @@ class Game {
     init() {
         window.GameTextures?.resetAnimation();
         this.world = new World(this.worldWidth, this.worldHeight, this.tileSize);
+        if (window.ISLAND_HARDCORE_MODE) this.world.noise = new ValueNoise(window.ISLAND_HARDCORE_SEED);
         this.world.generate();
         
         let cx = this.worldWidth / 2 * this.tileSize;
@@ -1326,10 +1327,10 @@ class Game {
             y: 23 * this.tileSize,
             name: 'Торговець'
         };
-        this.pirateRaidTimer = data.pirateRaidTimer || (240 + Math.random() * 120);
+        this.pirateRaidTimer = data.pirateRaidTimer ?? (240 + Math.random() * 120);
         this.activeRaidPirates = data.activeRaidPirates || [];
         this.evacuationState = data.evacuationState || 'idle';
-        this.evacuationTimer = data.evacuationTimer || 180;
+        this.evacuationTimer = data.evacuationTimer ?? 180;
         this.helicopter = data.helicopter || null;
         
         this.showNotification('Гру завантажено', 'success');
@@ -1610,9 +1611,18 @@ class Game {
             this.player.energy = pStats.energy;
             
             if (this.player.health <= 0) {
-                alert("Ви загинули! Гра закінчена.");
+                if (window.ISLAND_HARDCORE_MODE) {
+                    clearInterval(this.autoSaveInterval);
+                    if (window.SaveManager) window.SaveManager.deleteSave();
+                    try { localStorage.setItem('island_hardcore_seed', String(window.ISLAND_HARDCORE_SEED)); }
+                    catch (error) { console.warn('Не вдалося зберегти сід острова:', error); }
+                    alert('💀 ХАРДКОР: Ви загинули. Збереження видалено.');
+                } else {
+                    alert("Ви загинули! Гра закінчена.");
+                }
                 this.running = false;
                 window.location.reload();
+                return;
             }
             
             let event = this.eventSystem.update(dt, { totalTime: this.timeSystem.totalTime, day: this.timeSystem.day, weather: this.weatherSystem.current, player: this.player, buildings: this.buildingSystem.buildings });
@@ -2996,8 +3006,10 @@ class Game {
         }
     }
     
+    collectSaveData(data) { return data; }
+
     saveGame() {
-        if (!window.SaveManager) return;
+        if (!window.SaveManager) return false;
         let data = {
             world: this.world.serialize(),
             player: this.player.serialize(),
@@ -3013,12 +3025,31 @@ class Game {
             shipwrecks: this.shipwrecks,
             difficulty: this.difficulty || 'normal',
             pirateManager: this.pirateManager ? this.pirateManager.serialize() : null,
-            zombieManager: this.zombieManager ? this.zombieManager.serialize() : null
+            zombieManager: this.zombieManager ? this.zombieManager.serialize() : null,
+            fortPirates: this.fortPirates,
+            treasureChests: this.treasureChests,
+            villageTrader: this.villageTrader,
+            pirateRaidTimer: this.pirateRaidTimer,
+            activeRaidPirates: this.activeRaidPirates,
+            evacuationState: this.evacuationState,
+            evacuationTimer: this.evacuationTimer,
+            helicopter: this.helicopter
         };
-        window.SaveManager.save(data);
+        try {
+            data = this.collectSaveData(data);
+        } catch (error) {
+            console.error('Помилка підготовки збереження:', error);
+            this.showNotification('Не вдалося зберегти гру', 'error');
+            return false;
+        }
+        if (!window.SaveManager.save(data)) {
+            this.showNotification('Не вдалося зберегти гру', 'error');
+            return false;
+        }
         this.showNotification('Гру збережено', 'success');
         let btnCont = document.getElementById('btn-continue');
         if (btnCont) btnCont.removeAttribute('disabled');
+        return true;
     }
     
     showNotification(msg, type='info') {
@@ -4112,6 +4143,8 @@ function initIslandGameApp() {
     if (btnMainMenu) btnMainMenu.onclick = () => {
         window.game.paused = true;
         window.game.running = false;
+        clearInterval(window.game.autoSaveInterval);
+        window.game.autoSaveInterval = null;
         let ov = document.getElementById('pause-overlay');
         if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; }
         let gc = document.getElementById('game-container');

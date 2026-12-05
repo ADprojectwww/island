@@ -357,11 +357,18 @@ window.CraftingSystem = class CraftingSystem {
     }
 
     const recipe = window.RECIPE_DB[recipeId];
+    // Stage the complete transaction so a full inventory never consumes materials.
+    const staged = new window.Inventory(inventory.maxSlots);
+    staged.slots = inventory.slots.map(slot => slot ? { ...slot } : null);
     for (const mat of recipe.materials) {
-      inventory.removeItem(mat.id, mat.count);
+      if (!staged.removeItem(mat.id, mat.count)) {
+        return { success: false, message: 'Не вистачає матеріалів.', itemId: null };
+      }
     }
-
-    inventory.addItem(recipe.result.id, recipe.result.count);
+    if (staged.addItem(recipe.result.id, recipe.result.count) !== recipe.result.count) {
+      return { success: false, message: 'В інвентарі недостатньо місця.', itemId: null };
+    }
+    inventory.slots = staged.slots;
     return { success: true, message: `Створено ${recipe.name}!`, itemId: recipe.result.id };
   }
 
