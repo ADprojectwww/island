@@ -5,32 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Острів із нічого</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="src/styles/style.css">
+    <link rel="stylesheet" href="src/styles/menu.css">
 </head>
 <body>
     <!-- Main Menu -->
     <div id="main-menu" class="active">
-        <div class="menu-background">
-            <div class="waves"></div>
-        </div>
+        <div class="menu-background" aria-hidden="true"></div>
+        <div class="menu-brand" aria-hidden="true"><span class="menu-brand-mark">✦</span> ОСТРІВ ІЗ НІЧОГО <span class="menu-brand-line"></span> SURVIVAL</div>
         <div class="menu-content">
-            <h1 class="game-title">ОСТРІВ ІЗ НІЧОГО</h1>
-            <p class="game-subtitle">Твоя історія виживання починається тут</p>
+            <div class="menu-eyebrow"><span></span> ПРИГОДА ПОЧИНАЄТЬСЯ ТУТ</div>
+            <h1 class="game-title">ОСТРІВ <span>ІЗ НІЧОГО</span></h1>
+            <p class="game-subtitle">Один острів. Безліч небезпек.<br>Твоя історія виживання.</p>
+            <div class="menu-buttons">
+                <button id="btn-new-game" class="menu-btn menu-primary"><span>Нова гра</span><span aria-hidden="true">→</span></button>
+                <button id="btn-continue" class="menu-btn" disabled><span>Продовжити</span><span aria-hidden="true">→</span></button>
+                <button id="btn-settings" class="menu-btn"><span>Налаштування</span><span aria-hidden="true">→</span></button>
+                <button id="btn-about" class="menu-btn"><span>Про гру</span><span aria-hidden="true">→</span></button>
+            </div>
             <div class="difficulty-selector" id="difficulty-selector">
-                <span class="diff-label">Режим складності:</span>
-                <div class="diff-buttons">
-                    <button type="button" class="diff-btn" data-diff="easy">1. Простий</button>
-                    <button type="button" class="diff-btn active" data-diff="normal">2. Середній</button>
-                    <button type="button" class="diff-btn" data-diff="hard">3. Важкий</button>
+                <span class="diff-label">СКЛАДНІСТЬ</span>
+                <div class="diff-buttons" aria-label="Режим складності">
+                    <button type="button" class="diff-btn" data-diff="easy">Простий</button>
+                    <button type="button" class="diff-btn active" data-diff="normal">Середній</button>
+                    <button type="button" class="diff-btn" data-diff="hard">Важкий</button>
                 </div>
             </div>
-            <div class="menu-buttons">
-                <button id="btn-new-game" class="menu-btn">Нова гра</button>
-                <button id="btn-continue" class="menu-btn" disabled>Продовжити</button>
-                <button id="btn-settings" class="menu-btn">Налаштування</button>
-                <button id="btn-about" class="menu-btn">Про гру</button>
-            </div>
         </div>
+        <div class="menu-footer" aria-hidden="true"><span>ДОСЛІДЖУЙ <b>·</b> БУДУЙ <b>·</b> ВИЖИВАЙ</span><span>ОДИНОЧНА ПРИГОДА</span></div>
     </div>
 
     <!-- Settings Panel (from menu or pause) -->
@@ -386,21 +388,21 @@
         </div>
     </div>
 
-    <script src="audio.js"></script>
-    <script src="save.js"></script>
-    <script src="systems.js"></script>
-    <script src="animals.js"></script>
-    <script src="textures.js"></script>
-    <script src="game.js"></script>
-    <script src="expansion.js"></script>
-    <script src="viral-fog.js"></script>
-    <script src="island-mega-expansion.js"></script>
-    <script src="mystic-expansion.js"></script>
-    <script src="ultimate-expansion.js"></script>
-    <script src="backpack-designs.js"></script>
-    <script src="phantom-pirates.js"></script>
-    <script src="combat-expansion.js"></script>
-    <script src="world-events.js"></script>
-    <script src="survival-plus.js"></script>
+    <script src="src/audio/audio.js"></script>
+    <script src="src/persistence/save.js"></script>
+    <script src="src/systems/systems.js"></script>
+    <script src="src/systems/animals.js"></script>
+    <script src="src/rendering/textures.js"></script>
+    <script src="src/core/game.js"></script>
+    <script src="src/expansions/expansion.js"></script>
+    <script src="src/expansions/viral-fog.js"></script>
+    <script src="src/expansions/island-mega-expansion.js"></script>
+    <script src="src/expansions/mystic-expansion.js"></script>
+    <script src="src/expansions/ultimate-expansion.js"></script>
+    <script src="src/expansions/backpack-designs.js"></script>
+    <script src="src/expansions/phantom-pirates.js"></script>
+    <script src="src/expansions/combat-expansion.js"></script>
+    <script src="src/expansions/world-events.js"></script>
+    <script src="src/expansions/survival-plus.js"></script>
 </body>
 </html>
