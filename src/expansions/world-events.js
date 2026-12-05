@@ -28,6 +28,21 @@
                 id: 'telescope_item', name: 'Телескоп', icon: 'telescope',
                 category: 'building', maxStack: 2, placeable: 'telescope',
                 description: 'Встановіть на березі або вежі [E] — бачте далі та відстежуйте кораблі'
+            },
+            'lightning_rod_item': {
+                id: 'lightning_rod_item', name: 'Громовідвід', icon: 'lightning_rod',
+                category: 'building', maxStack: 3, placeable: 'lightning_rod',
+                description: 'Притягує блискавки під час грози та заряджає генератори й батареї на 100%'
+            },
+            'coal': {
+                id: 'coal', name: 'Деревне вугілля', icon: 'coal',
+                category: 'resource', maxStack: 30,
+                description: 'Вугілля, утворене після удару блискавки в дерево'
+            },
+            'glow_fish': {
+                id: 'glow_fish', name: 'Світна риба', icon: 'glow_fish',
+                category: 'food', maxStack: 10, effects: { hunger: 32, health: 15 },
+                description: 'Рідкісна біолюмінесцентна риба. Відновлює сили, здоров\'я та психіку'
             }
         });
     }
@@ -51,6 +66,12 @@
                 result: { id: 'telescope_item', count: 1 },
                 materials: [{ id: 'metal_scrap', count: 4 }, { id: 'glass_shard', count: 3 }, { id: 'wood', count: 2 }],
                 requires: 'workbench'
+            },
+            'lightning_rod_item': {
+                id: 'lightning_rod_item', name: 'Громовідвід',
+                result: { id: 'lightning_rod_item', count: 1 },
+                materials: [{ id: 'metal_scrap', count: 6 }, { id: 'electronics', count: 2 }, { id: 'stone', count: 2 }],
+                requires: 'workbench'
             }
         });
     }
@@ -66,6 +87,11 @@
                 id: 'telescope', name: 'Телескоп', width: 32, height: 32,
                 passable: false, maxHealth: 80, func: 'vision',
                 description: 'Дозволяє дивитися далеко на море та острів'
+            },
+            'lightning_rod': {
+                id: 'lightning_rod', name: 'Громовідвід', width: 32, height: 32,
+                passable: false, maxHealth: 220, func: 'lightning',
+                description: 'Притягує блискавки та заряджає генератор/акумулятори на 100%'
             }
         });
     }
@@ -98,6 +124,18 @@
             // Телескоп
             this.telescopeActive = false;
             this.telescopeOffset = { x: 0, y: 0 };
+
+            // Блискавки, Землетруси, Біолюмінесцентний приплив
+            this.lightningTimer = 18;
+            this.lightningFlash = 0;
+            this.lightningBolt = null;
+            this.earthquakeTimer = 260 + Math.random() * 140;
+            this.tempCaves = []; // [{ x, y, timer, looted }]
+            this.bioTideActive = false;
+            this.bioTideCheckDay = -1;
+            this.waterspoutEscapeCd = 0;
+            this.autumnStormCd = 20;
+            this.windLines = [];
         }
 
         getCurrentSeason() {
@@ -116,18 +154,74 @@
 
             this._updateSeasonAndWinter(dt, p);
             this._updateTornado(dt, p);
+            this._updateLightning(dt, p);
+            this._updateEarthquake(dt, p);
+            this._updateBioluminescentTide(dt, p);
             this._updateForestFires(dt, p);
             this._updateSolarEclipse(dt, p);
             this._updateGenerators(dt);
             this._updateTelescope(dt, p);
         }
 
-        // ── 1. Зима та снігопад ────────────────────────────────
+        // ── 1. Повноцінні 4 Сезони (Весна, Літо, Осінь, Зима) ──────
         _updateSeasonAndWinter(dt, p) {
-            const winter = this.isWinter();
+            const season = this.getCurrentSeason();
+            const winter = season === 'Зима';
+            const summer = season === 'Літо';
+            const autumn = season === 'Осінь';
+            const spring = season === 'Весна';
             const w = this.game.canvas?.width || window.innerWidth;
             const h = this.game.canvas?.height || window.innerHeight;
 
+            // ВЕСНА: швидше відновлення рослинності
+            if (spring && this.game.world?.resources) {
+                for (const r of this.game.world.resources) {
+                    if (r.depleted && r.depletedAt !== undefined) {
+                        r.depletedAt -= dt * 1.2;
+                    }
+                }
+            }
+
+            // ЛІТО: сильна спека, вода витрачається швидше без тіні
+            if (summer) {
+                const bs = this.game.buildingSystem;
+                const inShade = bs?.buildings?.some(b =>
+                    ['wooden_house', 'shelter', 'thatched_roof'].includes(b.type) &&
+                    Math.hypot(b.x - p.x, b.y - p.y) < 75
+                ) || this.game.world?.resources?.some(r =>
+                    (r.type === 'tree' || r.type === 'palm') && Math.hypot(r.x - p.x, r.y - p.y) < 55
+                ) || this.game.megaSystem?.inPlayerBunker || p.inSubmarine || this.game.customShip?.playerInsideCabin;
+
+                if (!inShade && !p.isSwimming) {
+                    p.thirst = Math.max(0, p.thirst - dt * 0.22);
+                    if (Math.random() < dt * 0.04 && p.thirst < 40) {
+                        this.game.showNotification('☀️ Літня спека! Знайдіть тінь під деревом або дахом, щоб зберегти воду!', 'warning');
+                    }
+                }
+            }
+
+            // ОСІНЬ: часті дощі, шторми та сильний вітер
+            if (autumn) {
+                this.autumnStormCd -= dt;
+                if (this.autumnStormCd <= 0) {
+                    this.autumnStormCd = 35 + Math.random() * 25;
+                    if (this.game.weatherSystem && Math.random() < 0.72) {
+                        this.game.weatherSystem.current = Math.random() < 0.45 ? 'storm' : 'rain';
+                    }
+                }
+                if (this.windLines.length < 25) {
+                    this.windLines.push({ x: Math.random() * w, y: Math.random() * h, len: 28 + Math.random() * 40, speed: 240 + Math.random() * 120 });
+                }
+                for (const wl of this.windLines) {
+                    wl.x += wl.speed * dt;
+                    wl.y += wl.speed * 0.15 * dt;
+                    if (wl.x > w + 50) { wl.x = -60; wl.y = Math.random() * h; }
+                }
+            } else {
+                this.windLines.length = 0;
+            }
+
+            // ЗИМА: снігопад та мороз
             if (winter) {
                 if (this.snowflakes.length < 90) {
                     this.snowflakes.push({
@@ -148,24 +242,24 @@
                     }
                 }
 
-                // Перевірка тепла: теплий одяг, вогнище або дім/укриття поруч
-                const hasCoat = p.inventory?.hasItem('warm_coat', 1) || p.inventory?.hasItem('military_uniform', 1);
+                // Перевірка тепла: теплий одяг, вогнище, вулкан-серце або дім/корабель/бункер
+                const hasCoat = p.inventory?.hasItem('warm_coat', 1) || p.inventory?.hasItem('military_uniform', 1) || p.inventory?.hasItem('volcanic_heart', 1);
                 const bs = this.game.buildingSystem;
                 const nearHeat = bs?.buildings?.some(b =>
-                    ['campfire', 'wooden_house', 'shelter'].includes(b.type) &&
+                    ['campfire', 'wooden_house', 'shelter', 'blast_furnace'].includes(b.type) &&
                     Math.hypot(b.x - p.x, b.y - p.y) < 150
-                );
+                ) || this.game.megaSystem?.inPlayerBunker || this.game.customShip?.playerInsideCabin || p.inSubmarine;
 
                 if (hasCoat || nearHeat || this.fires.some(f => Math.hypot(f.x - p.x, f.y - p.y) < 130)) {
                     this.bodyTemp = Math.min(100, this.bodyTemp + 8 * dt);
                 } else {
-                    this.bodyTemp = Math.max(0, this.bodyTemp - 2.6 * dt);
+                    this.bodyTemp = Math.max(0, this.bodyTemp - 2.8 * dt);
                     if (this.bodyTemp < 25) {
                         this.freezeDmgCd -= dt;
                         if (this.freezeDmgCd <= 0) {
                             this.freezeDmgCd = 2.5;
-                            p.health = Math.max(0, p.health - 3);
-                            this.game.showNotification('❄️ Ви замерзаєте! Потрібна Тепла куртка або вогнище!', 'danger');
+                            p.health = Math.max(0, p.health - 4);
+                            this.game.showNotification('❄️ Зимовий мороз! Потрібна Тепла куртка, дім або вогнище!', 'danger');
                         }
                     }
                 }
@@ -175,54 +269,91 @@
             }
         }
 
-        // ── 2. Смерч / Торнадо ────────────────────────────────
+        // ── 2. Смерч / Торнадо та Водяний Смерч ──────────────────
         _updateTornado(dt, p) {
+            if (this.waterspoutEscapeCd > 0) this.waterspoutEscapeCd -= dt;
+
             if (!this.tornado) {
+                p.inWaterspout = false;
                 this.tornadoCooldown -= dt;
                 const isStorm = this.game.weatherSystem?.current === 'storm';
                 if (this.tornadoCooldown <= 0 || (isStorm && Math.random() < dt * 0.02)) {
-                    this.tornadoCooldown = 220 + Math.random() * 140;
+                    this.tornadoCooldown = 210 + Math.random() * 140;
                     const ang = Math.random() * Math.PI * 2;
+                    const tx = p.x + Math.cos(ang) * 420;
+                    const ty = p.y + Math.sin(ang) * 420;
+                    const tile = this.game.world?.getTileAtWorld(tx, ty);
+                    const isWater = tile === 0 || tile === 1;
                     this.tornado = {
-                        x: p.x + Math.cos(ang) * 420,
-                        y: p.y + Math.sin(ang) * 420,
+                        x: tx, y: ty,
                         vx: (Math.random() - 0.5) * 90,
                         vy: (Math.random() - 0.5) * 90,
-                        timer: 32,
-                        angle: 0
+                        timer: 34,
+                        angle: 0,
+                        isWaterspout: isWater
                     };
-                    this.game.showNotification('🌪️ УВАГА! Наближається СМЕРЧ! Тримайтеся подалі від вихору!', 'danger');
+                    this.game.showNotification(
+                        isWater ? '🌊🌪️ УВАГА! На океані утворився ВОДЯНИЙ СМЕРЧ!' : '🌪️ УВАГА! Наближається ТОРНАДО! Тримайтеся подалі!',
+                        'danger'
+                    );
                 }
                 return;
             }
 
             const t = this.tornado;
             t.timer -= dt;
-            t.angle += dt * 10;
+            t.angle += dt * 11;
             t.x += t.vx * dt;
             t.y += t.vy * dt;
-
-            // Легке блукання траєкторії
             t.vx += (Math.random() - 0.5) * 35 * dt;
             t.vy += (Math.random() - 0.5) * 35 * dt;
 
-            // Піднімаємо та кидаємо предмети на землі
-            if (this.game.world?.droppedItems) {
-                for (const item of this.game.world.droppedItems) {
-                    const d = Math.hypot(item.x - t.x, item.y - t.y);
-                    if (d < 160 && d > 8) {
-                        const a = Math.atan2(t.y - item.y, t.x - item.x) + 1.2;
-                        item.x += Math.cos(a) * 140 * dt;
-                        item.y += Math.sin(a) * 140 * dt;
-                    } else if (d <= 16) {
-                        const tossAng = Math.random() * Math.PI * 2;
-                        item.x += Math.cos(tossAng) * 95;
-                        item.y += Math.sin(tossAng) * 95;
+            const curTile = this.game.world?.getTileAtWorld(t.x, t.y);
+            t.isWaterspout = (curTile === 0 || curTile === 1);
+
+            // Руйнує слабкі паркани та конструкції на шляху
+            if (this.game.buildingSystem?.buildings) {
+                const bs = this.game.buildingSystem;
+                for (let i = bs.buildings.length - 1; i >= 0; i--) {
+                    const b = bs.buildings[i];
+                    if (['fence', 'stick_wall', 'spikes', 'spiked_moat'].includes(b.type) && Math.hypot(b.x - t.x, b.y - t.y) < 60) {
+                        b.health = (b.health || 100) - 55 * dt;
+                        if (b.health <= 0) {
+                            bs.buildings.splice(i, 1);
+                            this.game.spawnParticles(b.x, b.y, '#92400E', 12);
+                            this.game.showNotification('🌪️ Смерч зруйнував слабку огорожу!', 'warning');
+                        }
                     }
                 }
             }
 
-            // Піднімаємо та кидаємо ворогів (зомбі / піратів)
+            // Піднімає та кидає предмети на землі
+            if (this.game.world?.droppedItems) {
+                for (const item of this.game.world.droppedItems) {
+                    const d = Math.hypot(item.x - t.x, item.y - t.y);
+                    if (d < 170 && d > 10) {
+                        const a = Math.atan2(t.y - item.y, t.x - item.x) + 1.2;
+                        item.x += Math.cos(a) * 150 * dt;
+                        item.y += Math.sin(a) * 150 * dt;
+                    } else if (d <= 16) {
+                        const tossAng = Math.random() * Math.PI * 2;
+                        item.x += Math.cos(tossAng) * 105;
+                        item.y += Math.sin(tossAng) * 105;
+                    }
+                }
+            }
+
+            // Затягує човен
+            if (this.game.boat && !p.inBoat) {
+                const bd = Math.hypot(this.game.boat.x - t.x, this.game.boat.y - t.y);
+                if (bd < 160 && bd > 18) {
+                    const a = Math.atan2(t.y - this.game.boat.y, t.x - this.game.boat.x) + 0.85;
+                    this.game.boat.x += Math.cos(a) * 75 * dt;
+                    this.game.boat.y += Math.sin(a) * 75 * dt;
+                }
+            }
+
+            // Піднімає та кидає ворогів
             const enemies = [
                 ...(this.game.zombieManager?.zombies || []),
                 ...(this.game.activeRaidPirates || [])
@@ -237,21 +368,174 @@
                 }
             }
 
-            // Відштовхуємо/тягнемо гравця
+            // Затягування гравця (Водяний смерч тримає дуже міцно, невеликий шанс вирватися!)
             const pd = Math.hypot(p.x - t.x, p.y - t.y);
-            if (pd < 110 && !p.inBoat) {
-                const a = Math.atan2(t.y - p.y, t.x - p.x) + 0.9;
-                p.x += Math.cos(a) * 85 * dt;
-                p.y += Math.sin(a) * 85 * dt;
-                if (pd < 35 && Math.random() < dt * 2) {
-                    p.health = Math.max(0, p.health - 4);
-                    this.game.showNotification('🌪️ Смерч закрутив вас!', 'danger');
+            const inClosedSafe = this.game.megaSystem?.isPlayerInSafeShelter();
+            if (pd < 125 && !inClosedSafe && this.waterspoutEscapeCd <= 0) {
+                const pullStrength = t.isWaterspout ? 135 : 90;
+                const a = Math.atan2(t.y - p.y, t.x - p.x) + 0.75;
+                if (p.inBoat && this.game.boat) {
+                    this.game.boat.x += Math.cos(a) * pullStrength * dt;
+                    this.game.boat.y += Math.sin(a) * pullStrength * dt;
+                    p.x = this.game.boat.x;
+                    p.y = this.game.boat.y;
+                } else {
+                    p.x += Math.cos(a) * pullStrength * dt;
+                    p.y += Math.sin(a) * pullStrength * dt;
                 }
+                if (t.isWaterspout && pd < 75) {
+                    p.inWaterspout = true;
+                    // Невеликий шанс самостійного порятунку (~8.5% на секунду при спробі руху)
+                    const mv = this.game.input ? this.game.input.getMovement() : { x: 0, y: 0 };
+                    const struggling = mv.x !== 0 || mv.y !== 0;
+                    if (struggling && Math.random() < dt * 0.085) {
+                        this.waterspoutEscapeCd = 5.0;
+                        p.inWaterspout = false;
+                        const escAng = Math.atan2(p.y - t.y, p.x - t.x);
+                        p.x += Math.cos(escAng) * 130;
+                        p.y += Math.sin(escAng) * 130;
+                        this.game.showNotification('💪 Вам вдалося вирватися з водяного смерчу! Пливіть до берега!', 'success');
+                    } else if (Math.random() < dt * 0.45) {
+                        p.health = Math.max(0, p.health - 3);
+                        this.game.showNotification('🌊🌪️ Водяний смерч затягує вас! Важко вибратися — боріться за рух!', 'danger');
+                    }
+                } else {
+                    p.inWaterspout = false;
+                    if (pd < 38 && Math.random() < dt * 1.8) {
+                        p.health = Math.max(0, p.health - 4);
+                        this.game.showNotification('🌪️ Смерч закрутив вас!', 'danger');
+                    }
+                }
+            } else {
+                p.inWaterspout = false;
             }
 
             if (t.timer <= 0) {
+                // Після проходження залишає уламки та рибу на березі
+                this._spawnTornadoAftermath(t.x, t.y);
                 this.tornado = null;
-                this.game.showNotification('🌤️ Смерч розсіявся.', 'info');
+                p.inWaterspout = false;
+                this.game.showNotification('🌤️ Смерч розсіявся, залишивши уламки та рибу на березі!', 'info');
+            }
+        }
+
+        _spawnTornadoAftermath(tx, ty) {
+            const w = this.game.world;
+            if (!w) return;
+            const lootPool = ['plank', 'metal_scrap', 'fish', 'rope', 'pearl'];
+            for (let i = 0; i < 6; i++) {
+                const lx = tx + (Math.random() - 0.5) * 240;
+                const ly = ty + (Math.random() - 0.5) * 240;
+                const tile = w.getTileAtWorld(lx, ly);
+                if (tile === 2 || tile === 3 || tile === 1) {
+                    const itemId = lootPool[Math.floor(Math.random() * lootPool.length)];
+                    w.addDroppedItem(itemId, 1 + Math.floor(Math.random() * 2), lx, ly);
+                }
+            }
+        }
+
+        // ── 2.1. Блискавки та Громовідвід ─────────────────────────
+        _updateLightning(dt, p) {
+            if (this.lightningFlash > 0) this.lightningFlash = Math.max(0, this.lightningFlash - dt * 2.5);
+            const isStorm = this.game.weatherSystem?.current === 'storm';
+            if (!isStorm) return;
+
+            this.lightningTimer -= dt;
+            if (this.lightningTimer <= 0) {
+                this.lightningTimer = 15 + Math.random() * 12;
+                this.lightningFlash = 1.0;
+                if (window.MegaAudio) window.MegaAudio.playExplosion();
+
+                // Перевірка громовідводу на базі
+                const rod = this.game.buildingSystem?.buildings?.find(b =>
+                    b.type === 'lightning_rod' && Math.hypot(b.x - p.x, b.y - p.y) < 420
+                );
+                if (rod) {
+                    this.lightningBolt = { x: rod.x, y: rod.y, timer: 0.35 };
+                    this.game.spawnParticles(rod.x, rod.y, '#38BDF8', 25);
+                    if (this.game.megaSystem) this.game.megaSystem.battery = 100;
+                    if (this.game.buildingSystem?.buildings) {
+                        for (const b of this.game.buildingSystem.buildings) {
+                            if (b.type === 'fuel_generator') b.fuelLevel = 100;
+                        }
+                    }
+                    p.energy = p.maxEnergy || 100;
+                    this.game.showNotification('⚡ Блискавка влучила у Громовідвід! Генератори та акумулятори заряджено на 100%!', 'success');
+                    return;
+                }
+
+                // Інакше б'є в дерево поруч -> підпалює та залишає вугілля
+                const trees = this.game.world?.resources?.filter(r =>
+                    (r.type === 'tree' || r.type === 'palm') && !r.depleted && Math.hypot(r.x - p.x, r.y - p.y) < 380
+                );
+                if (trees && trees.length > 0) {
+                    const tr = trees[Math.floor(Math.random() * trees.length)];
+                    this.lightningBolt = { x: tr.x, y: tr.y, timer: 0.35 };
+                    this.igniteAt(tr.x, tr.y);
+                    this.game.world.addDroppedItem('coal', 2, tr.x + 8, tr.y + 8);
+                    this.game.showNotification('⚡ Блискавка вдарила в дерево! Утворилося вугілля!', 'warning');
+                }
+            }
+            if (this.lightningBolt) {
+                this.lightningBolt.timer -= dt;
+                if (this.lightningBolt.timer <= 0) this.lightningBolt = null;
+            }
+        }
+
+        // ── 2.2. Землетруси та Тимчасові печери ──────────────────
+        _updateEarthquake(dt, p) {
+            this.earthquakeTimer -= dt;
+            if (this.earthquakeTimer <= 0) {
+                this.earthquakeTimer = 260 + Math.random() * 140;
+                if (this.game.megaSystem) this.game.megaSystem.screenShake = 1.2;
+                if (window.MegaAudio) window.MegaAudio.playBossRoar();
+
+                const w = this.game.world;
+                if (w) {
+                    for (let attempt = 0; attempt < 40; attempt++) {
+                        const cx = p.x + (Math.random() - 0.5) * 420;
+                        const cy = p.y + (Math.random() - 0.5) * 420;
+                        const t = w.getTileAtWorld(cx, cy);
+                        if (t === 3 || t === 4) {
+                            this.tempCaves.push({ x: cx, y: cy, timer: 120, looted: false });
+                            this.game.showNotification('🌋 ЗЕМЛЕТРУС! Відкрилася тимчасова печера з рідкісною рудою та скарбами! ([E])', 'warning');
+                            break;
+                        }
+                    }
+                }
+            }
+
+            for (let i = this.tempCaves.length - 1; i >= 0; i--) {
+                this.tempCaves[i].timer -= dt;
+                if (this.tempCaves[i].timer <= 0) {
+                    this.tempCaves.splice(i, 1);
+                }
+            }
+        }
+
+        // ── 2.3. Біолюмінесцентний приплив ───────────────────────
+        _updateBioluminescentTide(dt, p) {
+            const isNight = this.game.timeSystem && this.game.timeSystem.isNight();
+            const day = this.game.timeSystem ? this.game.timeSystem.day : 1;
+            if (isNight && this.bioTideCheckDay !== day) {
+                this.bioTideCheckDay = day;
+                this.bioTideActive = Math.random() < 0.45;
+                if (this.bioTideActive) {
+                    this.game.showNotification('✨ Настав Біолюмінесцентний приплив! Вода світиться — на березі з\'явилася світна риба та перлини!', 'success');
+                    const w = this.game.world;
+                    if (w) {
+                        for (let i = 0; i < 6; i++) {
+                            const rx = p.x + (Math.random() - 0.5) * 460;
+                            const ry = p.y + (Math.random() - 0.5) * 460;
+                            const t = w.getTileAtWorld(rx, ry);
+                            if (t === 1 || t === 2) {
+                                w.addDroppedItem(Math.random() < 0.65 ? 'glow_fish' : 'pearl', 1, rx, ry);
+                            }
+                        }
+                    }
+                }
+            } else if (!isNight) {
+                this.bioTideActive = false;
             }
         }
 
@@ -409,6 +693,20 @@
         handleInteraction(p) {
             if (this.extinguishNearestFire(p)) return true;
 
+            // Тимчасова печера від землетрусу
+            for (const cave of this.tempCaves) {
+                if (!cave.looted && Math.hypot(cave.x - p.x, cave.y - p.y) < 55) {
+                    cave.looted = true;
+                    p.inventory.addItem('gold_coin', 3 + Math.floor(Math.random() * 4));
+                    p.inventory.addItem('metal_scrap', 5);
+                    p.inventory.addItem('sulfur', 3);
+                    p.inventory.addItem('rare_material', 1);
+                    if (window.soundSystem) window.soundSystem.playMine();
+                    this.game.showNotification('⛏️ Ви дослідили печеру! Знайдено золото, руду та рідкісні скарби!', 'success');
+                    return true;
+                }
+            }
+
             const bs = this.game.buildingSystem;
             if (!bs) return false;
 
@@ -490,7 +788,7 @@
                 ctx.restore();
             }
 
-            // 3) Смерч / Торнадо
+            // 3) Смерч / Торнадо / Водяний смерч
             if (this.tornado && camera.isVisible(this.tornado.x, this.tornado.y, 160)) {
                 const pos = camera.worldToScreen(this.tornado.x, this.tornado.y);
                 ctx.save();
@@ -498,12 +796,68 @@
                 for (let ring = 0; ring < 5; ring++) {
                     const r = 16 + ring * 14;
                     const yOff = -ring * 16;
-                    ctx.strokeStyle = `rgba(148,163,184,${0.65 - ring * 0.08})`;
+                    ctx.strokeStyle = this.tornado.isWaterspout
+                        ? `rgba(56,189,248,${0.72 - ring * 0.08})`
+                        : `rgba(148,163,184,${0.65 - ring * 0.08})`;
                     ctx.lineWidth = 4;
                     ctx.beginPath();
                     ctx.ellipse(Math.sin(this.tornado.angle + ring) * 6, yOff, r, r * 0.4, 0, 0, Math.PI * 2);
                     ctx.stroke();
                 }
+                ctx.restore();
+            }
+
+            // 3.1) Тимчасові печери від землетрусу
+            for (const cave of this.tempCaves) {
+                if (!camera.isVisible(cave.x, cave.y, 60)) continue;
+                const pos = camera.worldToScreen(cave.x, cave.y);
+                ctx.save();
+                ctx.fillStyle = '#1E293B';
+                ctx.beginPath(); ctx.ellipse(pos.x, pos.y, 22, 14, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = cave.looted ? '#475569' : '#FBBF24'; ctx.lineWidth = 2.5; ctx.stroke();
+                if (!cave.looted) {
+                    ctx.fillStyle = '#FDE047'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+                    ctx.fillText('⛏️ Печера [E]', pos.x, pos.y - 20);
+                }
+                ctx.restore();
+            }
+
+            // 3.2) Біолюмінесцентний приплив (нічне сяйво води)
+            if (this.bioTideActive) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+                ctx.fillRect(0, 0, w, h);
+                const t = performance.now() / 1000;
+                for (let i = 0; i < 18; i++) {
+                    const gx = (Math.sin(t * 0.6 + i * 2.1) * 0.5 + 0.5) * w;
+                    const gy = (Math.cos(t * 0.5 + i * 1.7) * 0.5 + 0.5) * h;
+                    ctx.fillStyle = 'rgba(34, 211, 238, 0.45)';
+                    ctx.beginPath(); ctx.arc(gx, gy, 3 + Math.sin(t * 3 + i) * 1.5, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 3.3) Осінній вітер / Літня спека / Блискавка
+            if (this.windLines.length > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+                ctx.lineWidth = 1.5;
+                for (const wl of this.windLines) {
+                    ctx.beginPath(); ctx.moveTo(wl.x, wl.y); ctx.lineTo(wl.x + wl.len, wl.y + 4); ctx.stroke();
+                }
+                ctx.restore();
+            }
+            if (this.lightningBolt) {
+                const pos = camera.worldToScreen(this.lightningBolt.x, this.lightningBolt.y);
+                ctx.save();
+                ctx.strokeStyle = '#E0F2FE'; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(pos.x + 25, 0); ctx.lineTo(pos.x - 10, pos.y * 0.5); ctx.lineTo(pos.x, pos.y); ctx.stroke();
+                ctx.restore();
+            }
+            if (this.lightningFlash > 0) {
+                ctx.save();
+                ctx.fillStyle = `rgba(224, 242, 254, ${this.lightningFlash * 0.45})`;
+                ctx.fillRect(0, 0, w, h);
                 ctx.restore();
             }
 

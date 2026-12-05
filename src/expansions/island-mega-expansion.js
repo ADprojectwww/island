@@ -378,7 +378,8 @@
                     { id: 'fuel', count: 3 },
                     { id: 'canned_food', count: 2 }
                 ],
-                active: true
+                active: true,
+                shoreChecked: false
             };
 
             // 14. Скриня Проклятих (Cursed Chest)
@@ -718,9 +719,30 @@
             });
         }
 
+        isPlayerInSafeShelter() {
+            const p = this.game.player;
+            if (!p) return false;
+            if (this.inPlayerBunker || this.inWarshipDungeon) return true;
+            if (p.inSubmarine || this.game.customShip?.playerInsideCabin) return true;
+            if (this.game.anomalyRealms?.active) return true;
+            const bs = this.game.buildingSystem;
+            if (bs && bs.buildings) {
+                const safeTypes = ['wooden_house', 'shelter', 'thatched_roof', 'bunker_hatch'];
+                if (bs.buildings.some(b => safeTypes.includes(b.type) && Math.hypot(b.x - p.x, b.y - p.y) <= 52)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         damagePlayer(rawDmg, source) {
             const p = this.game.player;
             if (!p) return;
+            // Безпечні закриті приміщення повністю захищають від вулканічної хвилі / вибухів вулкана
+            if (source && (source.includes('Лавова') || source.includes('вулкану') || source.includes('вулканіч')) && this.isPlayerInSafeShelter()) {
+                this.game.showNotification('🛡️ Закрите укриття захистило вас від вулканічної хвилі!', 'info');
+                return;
+            }
             let reduction = 0;
             if (p.inventory) {
                 if (p.inventory.hasItem('star_armor', 1)) reduction += 0.85;
@@ -1220,8 +1242,56 @@
         }
 
         // 14. Баггі (Всюдихід)
+        ensureBuggyOnShore() {
+            if (!this.buggy || !this.game.world) return;
+            const w = this.game.world;
+            const ts = w.tileSize || 32;
+            const curTile = w.getTileAtWorld(this.buggy.x, this.buggy.y);
+            this.buggy.shoreChecked = true;
+            // Якщо баггі на суші (пляж 2 або трава 3) — все ок
+            if (curTile === 2 || curTile === 3) return;
+            const p = this.game.player;
+            const startTx = p ? Math.floor(p.x / ts) : Math.floor(w.width / 2);
+            const startTy = p ? Math.floor(p.y / ts) : Math.floor(w.height / 2);
+            // Шукаємо найближчий берег (тайл 2 біля води) або сушу (тайл 2/3)
+            let bestPos = null;
+            for (let r = 1; r <= 30 && !bestPos; r++) {
+                for (let dy = -r; dy <= r && !bestPos; dy++) {
+                    for (let dx = -r; dx <= r && !bestPos; dx++) {
+                        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+                        const tx = startTx + dx;
+                        const ty = startTy + dy;
+                        if (tx < 1 || ty < 1 || tx >= w.width - 1 || ty >= w.height - 1) continue;
+                        const t = w.getTile(tx, ty);
+                        if (t === 2) {
+                            bestPos = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
+                        }
+                    }
+                }
+            }
+            if (!bestPos) {
+                for (let r = 1; r <= 20 && !bestPos; r++) {
+                    for (let dy = -r; dy <= r && !bestPos; dy++) {
+                        for (let dx = -r; dx <= r && !bestPos; dx++) {
+                            const tx = startTx + dx;
+                            const ty = startTy + dy;
+                            const t = w.getTile(tx, ty);
+                            if (t === 2 || t === 3) {
+                                bestPos = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
+                            }
+                        }
+                    }
+                }
+            }
+            if (bestPos) {
+                this.buggy.x = bestPos.x;
+                this.buggy.y = bestPos.y;
+            }
+        }
+
         updateBuggy(dt, p) {
             if (!this.buggy || !this.buggy.active) return;
+            if (!this.buggy.shoreChecked) this.ensureBuggyOnShore();
             const b = this.buggy;
 
             if (p.inBuggy) {
@@ -2654,6 +2724,7 @@
                 this.megaSystem = new window.MegaExpansionSystem(this);
                 this.megaSystem.addLore('intro', 'Початок виживання', 'Літак зазнав катастрофи через незрозумілий спалах світла. Я єдиний вижилий на пляжі.');
             }
+            this.megaSystem.ensureBuggyOnShore();
             if (!window.SaveManager) return;
             const raw = window.SaveManager.load();
             if (raw && raw.megaSystem) {
