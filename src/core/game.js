@@ -3992,6 +3992,7 @@ window.updateMapUI = function() {
 window.Game = Game;
 window.Player = Player;
 window.World = World;
+window.ValueNoise = ValueNoise;
 
 // --- Application Entry Point ---
 let appInitialized = false;
