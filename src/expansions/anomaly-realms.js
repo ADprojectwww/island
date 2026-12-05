@@ -32,21 +32,64 @@
     const LIMITS = { left: 160, right: 1240, top: 140, bottom: 760 };
 
     function freshProgress() { return { solved: false, rewarded: false, talked: false, hints: false, attempts: 0, sequence: [] }; }
+    function isDryIslandTile(world, wx, wy, buildingSystem, strictGrass = false) {
+        if (!world) return false;
+        const margin = 16;
+        if (wx < margin || wy < margin || wx >= world.width * world.tileSize - margin || wy >= world.height * world.tileSize - margin) {
+            return false;
+        }
+        const tile = world.getTileAtWorld(wx, wy);
+        if (strictGrass ? (tile !== 3 && tile !== 4) : (tile < 2 || tile > 5)) return false;
+        if (buildingSystem) {
+            for (const r of buildingSystem.getCollisionRects()) {
+                if (!r.passable && wx + 14 > r.x - r.w / 2 && wx - 14 < r.x + r.w / 2 &&
+                    wy + 14 > r.y - r.h / 2 && wy - 14 < r.y + r.h / 2) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    function findSafeLandPoint(game, targetX, targetY) {
+        const w = game.world, bs = game.buildingSystem;
+        if (isDryIslandTile(w, targetX, targetY, bs, true)) return { x: targetX, y: targetY };
+        const ts = w ? w.tileSize : 32;
+        const baseTx = Math.floor((targetX ?? (w.width * ts) / 2) / ts);
+        const baseTy = Math.floor((targetY ?? (w.height * ts) / 2) / ts);
+        // First pass: find grass/forest (tile 3 or 4) so player never spawns on flooded beach/sea
+        for (const strict of [true, false]) {
+            for (let radius = 0; radius <= Math.max(w.width, w.height); radius++) {
+                let best = null, bestDist = Infinity;
+                for (let dy = -radius; dy <= radius; dy++) {
+                    for (let dx = -radius; dx <= radius; dx++) {
+                        if (radius > 0 && Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+                        const wx = (baseTx + dx) * ts + ts / 2;
+                        const wy = (baseTy + dy) * ts + ts / 2;
+                        if (!isDryIslandTile(w, wx, wy, bs, strict)) continue;
+                        const d = Math.hypot(wx - targetX, wy - targetY);
+                        if (d < bestDist) { bestDist = d; best = { x: wx, y: wy }; }
+                    }
+                }
+                if (best) return best;
+            }
+        }
+        return { x: (w.width * ts) / 2, y: (w.height * ts) / 2 };
+    }
     function portalPositions(game) {
         const p = game.player, w = game.world, result = [];
-        // Search nearby land for reachable, distinct portals without replacing world terrain.
+        // Search nearby dry island land for reachable, distinct portals without placing them in the sea.
         for (const angle of [-0.9, 0.9]) {
             let best = null, score = Infinity;
             for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
                 const x = Math.floor(p.x / 32 + dx) * 32 + 16;
                 const y = Math.floor(p.y / 32 + dy) * 32 + 16;
                 const dist = Math.hypot(x - p.x, y - p.y);
-                if (dist < 115 || dist > 250 || !w.isWalkable(x, y, 28, 28, game.buildingSystem, p.x, p.y)) continue;
+                if (dist < 115 || dist > 250 || !isDryIslandTile(w, x, y, game.buildingSystem, true)) continue;
                 if (result.some(other => Math.hypot(x - other.x, y - other.y) < 105)) continue;
                 const s = Math.hypot(x - (p.x + Math.cos(angle) * 170), y - (p.y + Math.sin(angle) * 170));
                 if (s < score) { best = { x, y }; score = s; }
             }
-            result.push(best || { x: p.x + 100 * Math.cos(angle), y: p.y + 100 * Math.sin(angle) });
+            result.push(best || findSafeLandPoint(game, p.x + 100 * Math.cos(angle), p.y + 100 * Math.sin(angle)));
         }
         return result;
     }
@@ -54,9 +97,11 @@
     class AnomalyRealms {
         constructor(game, data) {
             this.game = game;
-            this.portals = data?.portals || portalPositions(game);
+            this.portals = data?.portals
+                ? data.portals.map(pt => findSafeLandPoint(game, pt.x, pt.y))
+                : portalPositions(game);
             this.active = REALMS[data?.active] ? data.active : null;
-            this.returnPoint = data?.returnPoint || null;
+            this.returnPoint = data?.returnPoint ? findSafeLandPoint(game, data.returnPoint.x, data.returnPoint.y) : null;
             this.progress = {};
             for (const id of Object.keys(REALMS)) this.progress[id] = { ...freshProgress(), ...(data?.progress?.[id] || {}) };
             this.time = 0;
@@ -68,7 +113,7 @@
         enter(id) {
             if (this.active || this.game.player.inBoat || this.game.buildMode) return;
             const p = this.game.player;
-            this.returnPoint = { x: p.x, y: p.y };
+            this.returnPoint = findSafeLandPoint(this.game, p.x, p.y);
             document.querySelectorAll('.game-panel, .modal').forEach(panel => {
                 panel.classList.add('hidden'); panel.style.display = 'none';
             });
@@ -80,11 +125,16 @@
             this.game.showNotification(`✦ ${REALMS[id].title}: поговоріть із хранителем і знайдіть аномалію.`, 'info');
         }
         exit() {
-            if (!this.active || !this.returnPoint) return;
+            if (!this.active) return;
             const p = this.game.player;
-            p.x = this.returnPoint.x; p.y = this.returnPoint.y;
+            const realmIdx = Object.keys(REALMS).indexOf(this.active);
+            const portalFallback = realmIdx >= 0 ? this.portals[realmIdx] : null;
+            const target = this.returnPoint || portalFallback || { x: (this.game.world.width * this.game.world.tileSize) / 2, y: (this.game.world.height * this.game.world.tileSize) / 2 };
+            const safe = findSafeLandPoint(this.game, target.x, target.y);
+            p.x = safe.x; p.y = safe.y;
+            p.inBoat = false; p.isSwimming = false; p.isWading = false;
             this.game.camera.x = p.x; this.game.camera.y = p.y;
-            this.active = null; this.returnPoint = null; this.cooldown = 2;
+            this.active = null; this.returnPoint = null; this.cooldown = 2.5;
             document.getElementById('game-container').classList.remove('in-anomaly-realm');
             this.closeDialog();
             this.game.showNotification('Ви повернулися на острів.', 'info');
@@ -199,7 +249,14 @@
             const panelOpen = !!document.querySelector('.game-panel:not(.hidden), .modal:not(.hidden)');
             if (!this.dialogOpen && !panelOpen) {
                 if (input.wasPressed('i')) game.togglePanel('panel-inventory');
-                if (input.wasPressed('e')) this.interact();
+                if (input.wasPressed('e')) {
+                    this.interact();
+                    if (!this.active) {
+                        input.update();
+                        window.updateHUD();
+                        return;
+                    }
+                }
                 const movement = input.getMovement();
                 if (movement.x || movement.y) {
                     p.moving = true;

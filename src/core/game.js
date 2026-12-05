@@ -397,6 +397,14 @@ class Player {
         }
         
         this.energy = Math.max(0, Math.min(this.maxEnergy, this.energy));
+        if (world) {
+            const minX = this.width / 2;
+            const maxX = world.width * world.tileSize - this.width / 2;
+            const minY = this.height / 2;
+            const maxY = world.height * world.tileSize - this.height / 2;
+            this.x = Math.max(minX, Math.min(maxX, this.x));
+            this.y = Math.max(minY, Math.min(maxY, this.y));
+        }
     }
     draw(ctx, camera) {
         if (this.inBoat) return;
@@ -657,6 +665,11 @@ class World {
         return t === 0 || t === 1;
     }
     isBoatNavigable(wx, wy, pw, ph, buildingSystem) {
+        const halfW = pw / 2;
+        const halfH = ph / 2;
+        const maxW = this.width * this.tileSize;
+        const maxH = this.height * this.tileSize;
+        if (wx - halfW < 0 || wx + halfW >= maxW || wy - halfH < 0 || wy + halfH >= maxH) return false;
         const t = this.getTileAtWorld(wx, wy);
         if (t !== 0 && t !== 1 && t !== 2) return false;
         // A boat may touch the beach to embark/disembark, but never crosses buildings.

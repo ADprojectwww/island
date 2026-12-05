@@ -1319,6 +1319,12 @@
                     const world = this.game.world;
                     let canDrive = true;
                     if (world) {
+                        const maxW = world.width * world.tileSize - 16;
+                        const maxH = world.height * world.tileSize - 16;
+                        if (nx < 16 || nx > maxW || ny < 16 || ny > maxH) {
+                            canDrive = false;
+                            b.speed = -20;
+                        }
                         const tx = Math.floor(nx / world.tileSize);
                         const ty = Math.floor(ny / world.tileSize);
                         const t = world.getTile(tx, ty);
@@ -2333,6 +2339,12 @@
         if (window.World) {
             const origIsWalkable = World.prototype.isWalkable;
             World.prototype.isWalkable = function(wx, wy, pw, ph, buildingSystem, currentX, currentY) {
+                const halfW = (pw || 0) / 2;
+                const halfH = (ph || 0) / 2;
+                if (wx - halfW < 0 || wx + halfW >= this.width * this.tileSize ||
+                    wy - halfH < 0 || wy + halfH >= this.height * this.tileSize) {
+                    return false;
+                }
                 let tx = Math.floor(wx / this.tileSize);
                 let ty = Math.floor(wy / this.tileSize);
                 if (tx < 0 || tx >= this.width || ty < 0 || ty >= this.height) return false;
