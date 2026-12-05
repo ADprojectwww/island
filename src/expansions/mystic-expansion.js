@@ -435,51 +435,47 @@
         showRadioBanner(text, type = 'info') {
             let banner = document.getElementById('radio-voice-banner');
             if (!banner) {
-                banner = document.createElement('div');
+                banner = document.createElement('section');
                 banner.id = 'radio-voice-banner';
-                banner.style.position = 'absolute';
-                banner.style.bottom = '85px';
-                banner.style.left = '50%';
-                banner.style.transform = 'translateX(-50%)';
-                banner.style.background = 'rgba(15, 23, 42, 0.95)';
-                banner.style.color = '#E2E8F0';
-                banner.style.padding = '12px 24px';
-                banner.style.borderRadius = '12px';
-                banner.style.border = '2px solid #8B5CF6';
-                banner.style.boxShadow = '0 8px 25px rgba(139, 92, 246, 0.4)';
-                banner.style.fontFamily = 'monospace';
-                banner.style.fontSize = '14px';
-                banner.style.maxWidth = '650px';
-                banner.style.width = '90%';
-                banner.style.zIndex = '50';
-                banner.style.display = 'flex';
-                banner.style.alignItems = 'center';
-                banner.style.gap = '12px';
-                banner.style.transition = 'opacity 0.4s ease';
+                banner.className = 'radio-voice-banner';
+                banner.setAttribute('role', 'status');
+                banner.setAttribute('aria-live', 'polite');
+                banner.innerHTML = `
+                    <div class="radio-voice-art" aria-hidden="true"><img alt=""></div>
+                    <div class="radio-voice-content">
+                        <div class="radio-voice-header"><span class="radio-voice-kicker"><span class="radio-voice-dot"></span><span class="radio-voice-kind"></span></span><span class="radio-voice-frequency"></span></div>
+                        <p class="radio-voice-text"></p>
+                    </div>
+                    <button class="radio-voice-close" id="btn-close-radio-banner" type="button" aria-label="Закрити повідомлення">&times;</button>`;
                 document.getElementById('game-container').appendChild(banner);
             }
-
-            banner.style.borderColor = type === 'danger' ? '#EF4444' : type === 'warning' ? '#F59E0B' : '#8B5CF6';
-            banner.innerHTML = `
-                <span style="font-size: 22px; animation: pulse 1s infinite;">📡</span>
-                <span style="flex: 1; line-height: 1.4;">${text}</span>
-                <button id="btn-close-radio-banner" style="background: transparent; border: none; color: #94A3B8; font-size: 18px; cursor: pointer;">&times;</button>
-            `;
-            banner.style.display = 'flex';
-            banner.style.opacity = '1';
-
-            const closeBtn = document.getElementById('btn-close-radio-banner');
-            if (closeBtn) closeBtn.onclick = () => this.hideRadioBanner();
-
+            // A supposed rescue signal may be a trap. Do not reveal that through its artwork.
+            const eerie = type === 'danger';
+            banner.querySelector('.radio-voice-close').onclick = () => this.hideRadioBanner();
+            const match = String(text).match(/^📻\s*\[([^\]]+)\]\s*/u);
+            banner.dataset.tone = eerie ? 'eerie' : 'signal';
+            banner.querySelector('.radio-voice-kind').textContent = eerie ? 'НЕВІДОМИЙ СИГНАЛ' : 'ВХІДНИЙ РАДІОСИГНАЛ';
+            banner.querySelector('.radio-voice-frequency').textContent = match ? match[1] : '';
+            banner.querySelector('.radio-voice-text').textContent = match ? text.slice(match[0].length) : text;
+            const art = banner.querySelector('img');
+            art.src = eerie ? 'assets/radio/unknown-signal.png' : 'assets/radio/field-radio.png';
+            if (banner._hideTimer) clearTimeout(banner._hideTimer);
+            banner.hidden = false;
+            banner.classList.remove('is-hiding');
             this.radioBannerTimer = 10;
         }
 
         hideRadioBanner() {
             const banner = document.getElementById('radio-voice-banner');
-            if (banner) {
-                banner.style.opacity = '0';
-                setTimeout(() => { banner.style.display = 'none'; }, 400);
-            }
+            this.radioBannerTimer = 0;
+            if (!banner || banner.hidden) return;
+            banner.classList.add('is-hiding');
+            if (banner._hideTimer) clearTimeout(banner._hideTimer);
+            banner._hideTimer = setTimeout(() => {
+                banner.hidden = true;
+                banner.classList.remove('is-hiding');
+                banner._hideTimer = null;
+            }, 250);
         }
 
         // ── 3.7. Оновлення містичних слідів та силуетів ──────────

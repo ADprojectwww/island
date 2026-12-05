@@ -695,52 +695,47 @@
                 { id: 'sprinter',    name: 'Спринтер',      desc: 'Швидкість пересування збільшена на +20%' }
             ];
 
+            const icons = {
+                ironStomach:'<path d="M5 10c0-3 2-5 4-5s2 2 3 3c1-2 3-3 5-2 2 1 3 3 3 5 0 5-4 8-8 8s-7-3-7-9z"/>',
+                scout:'<circle cx="12" cy="12" r="8"/><path d="m15 9-2 5-5 2 2-5z"/>',
+                sturdy:'<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6zM12 8v7M8.5 11.5h7"/>',
+                lumberjack:'<path d="m14 4 5 4-3 3-2-1-6 9-3-2 7-9-1-2zM4 19l3 2"/>',
+                miner:'<path d="M4 9c4-5 12-6 16-2M12 6l-2 14M8 20h5M17 5l3 2-2 3"/>',
+                sniper:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+                sprinter:'<circle cx="14" cy="4" r="2"/><path d="m9 11 4-4 3 3 3 1M13 8l-2 6 4 2 1 5M10 14l-3 6M4 10h4"/>'
+            };
+            const learned = pList.filter(item => this.perks[item.id]).length;
             modal.innerHTML = `
-                <div style="background: linear-gradient(145deg, #0F172A, #1E1B4B); border: 2px solid #8B5CF6; border-radius: 16px; padding: 24px; max-width: 550px; width: 90%; color: #E2E8F0; box-shadow: 0 10px 40px rgba(139,92,246,0.4); position: relative;">
-                    <button id="btn-close-perks" style="position: absolute; top: 12px; right: 16px; background: transparent; border: none; color: #94A3B8; font-size: 24px; cursor: pointer;">&times;</button>
-                    <h2 style="color: #C084FC; margin-top: 0;">🌟 Дерево навичок виживальника</h2>
-                    <p style="color: #94A3B8;">Доступно очок навичок: <b id="perk-points-val" style="color: #FACC15; font-size: 1.2rem;">${this.unspentPerkPoints}</b></p>
-                    <div id="perks-container" style="display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto;"></div>
-                </div>
-            `;
+                <div class="perks-shell" role="dialog" aria-modal="true" aria-labelledby="perks-title">
+                    <button id="btn-close-perks" class="perks-close" type="button" aria-label="Закрити">&times;</button>
+                    <div class="perks-header"><div class="perks-eyebrow">Розвиток персонажа · виживання</div>
+                        <h2 id="perks-title">Навички виживальника</h2>
+                        <p>Вдосконалюй свої вміння та обирай власний шлях на острові.</p>
+                    </div>
+                    <div class="perks-summary"><span>Доступні очки &nbsp; <strong id="perk-points-val">${this.unspentPerkPoints}</strong></span><span class="perks-progress">Вивчено ${learned} / ${pList.length}</span></div>
+                    <div id="perks-container"></div>
+                </div>`;
 
             const container = modal.querySelector('#perks-container');
             pList.forEach(item => {
-                const unlocked = this.perks[item.id];
+                const unlocked = !!this.perks[item.id];
                 const canUnlock = !unlocked && this.unspentPerkPoints > 0;
-
-                const row = document.createElement('div');
-                row.style.background = unlocked ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255,255,255,0.05)';
-                row.style.border = unlocked ? '1px solid #10B981' : '1px solid rgba(255,255,255,0.1)';
-                row.style.padding = '10px 14px';
-                row.style.borderRadius = '8px';
-                row.style.display = 'flex';
-                row.style.justifyContent = 'space-between';
-                row.style.alignItems = 'center';
-
-                row.innerHTML = `
-                    <div>
-                        <b style="color: ${unlocked ? '#34D399' : '#F1F5F9'};">${item.name}</b> ${unlocked ? '✅' : ''}<br>
-                        <span style="font-size: 0.85rem; color: #94A3B8;">${item.desc}</span>
-                    </div>
-                    <button class="unlock-btn" style="background: ${unlocked ? '#10B981' : canUnlock ? '#8B5CF6' : '#475569'}; color: #fff; font-weight: bold; border: none; padding: 6px 14px; border-radius: 6px; cursor: ${canUnlock ? 'pointer' : 'default'};" ${canUnlock ? '' : 'disabled'}>
-                        ${unlocked ? 'Вивчено' : 'Вивчити (1 очко)'}
-                    </button>
-                `;
-
-                if (canUnlock) {
-                    row.querySelector('.unlock-btn').onclick = () => {
-                        this.perks[item.id] = true;
-                        this.unspentPerkPoints--;
-                        this.applyPerkEffect(item.id, this.game.player);
-                        this.openPerksUI(); // перевідкриваємо оновлене
-                    };
-                }
+                const row = document.createElement('article');
+                row.className = `perk-card${unlocked ? ' is-unlocked' : ''}`;
+                row.innerHTML = `<div class="perk-emblem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[item.id]}</svg></div>
+                    <div class="perk-info"><h3>${item.name}</h3><p>${item.desc}</p></div>
+                    <button class="perk-action" type="button" ${canUnlock ? '' : 'disabled'}>${unlocked ? '✓ Вивчено' : 'Вивчити · 1 очко'}</button>`;
+                if (canUnlock) row.querySelector('.perk-action').onclick = () => {
+                    this.perks[item.id] = true;
+                    this.unspentPerkPoints--;
+                    this.applyPerkEffect(item.id, this.game.player);
+                    this.openPerksUI();
+                };
                 container.appendChild(row);
             });
-
+            modal.classList.remove('hidden');
             modal.style.display = 'flex';
-            modal.querySelector('#btn-close-perks').onclick = () => { modal.style.display = 'none'; };
+            modal.querySelector('#btn-close-perks').onclick = () => { modal.classList.add('hidden'); modal.style.display = 'none'; };
         }
 
         applyPerkEffect(perkId, player) {
@@ -1029,28 +1024,35 @@
             ctx.save();
             ctx.translate(pos.x, pos.y);
 
-            // Храмова кам'яна підлога
-            ctx.fillStyle = '#334155';
-            ctx.fillRect(-60, -40, 120, 80);
-            ctx.strokeStyle = '#64748B';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(-60, -40, 120, 80);
+            // The temple art and puzzle controls are separate: plate positions stay unchanged.
+            if (!window.GameTextures?.drawSprite(ctx, 'temple', -83, -105, 166, 166)) {
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(-60, -40, 120, 80);
+                ctx.strokeStyle = '#64748B';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-60, -40, 120, 80);
+            }
 
             // 3 плити
             this.temple.plates.forEach(p => {
-                ctx.fillStyle = p.pressed ? '#10B981' : '#64748B';
-                ctx.fillRect(p.relX - 12, p.relY - 12, 24, 24);
-                ctx.strokeStyle = p.pressed ? '#34D399' : '#94A3B8';
-                ctx.strokeRect(p.relX - 12, p.relY - 12, 24, 24);
+                ctx.save();
+                ctx.fillStyle = p.pressed ? '#427d6a' : '#53645c';
+                ctx.strokeStyle = p.pressed ? '#b8f6d7' : '#d1c9a4';
+                ctx.lineWidth = 2;
+                if (p.pressed) { ctx.shadowColor = '#79e9c6'; ctx.shadowBlur = 12; }
+                ctx.beginPath(); ctx.ellipse(p.relX, p.relY, 12, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.shadowBlur = 0; ctx.fillStyle = p.pressed ? '#dbffeb' : '#d8d4ae';
+                ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('✦', p.relX, p.relY); ctx.restore();
             });
 
             // Брама / Скриня
-            ctx.fillStyle = this.temple.doorOpen ? '#F59E0B' : '#1E293B';
-            ctx.fillRect(-15, -35, 30, 20);
+            ctx.fillStyle = this.temple.doorOpen ? 'rgba(235,192,104,.7)' : 'rgba(22,34,30,.9)';
+            ctx.fillRect(-10, -39, 20, 16);
             ctx.fillStyle = '#F8FAFC';
             ctx.font = '10px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(this.temple.doorOpen ? (this.temple.relicLooted ? 'Святилище' : '👑 Скриня [E]') : '🔒 Брама', 0, -42);
+            ctx.fillText(this.temple.doorOpen ? (this.temple.relicLooted ? 'Святилище' : 'Скриня [E]') : 'Брама', 0, -108);
 
             ctx.restore();
         }

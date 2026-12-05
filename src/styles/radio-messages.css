@@ -1,0 +1,37 @@
+/* Radio transmissions share the survival HUD palette. */
+.radio-voice-banner[hidden] { display: none; }
+.radio-voice-banner {
+    --radio-accent: #d4bc82;
+    position: absolute;
+    bottom: max(82px, env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
+    display: flex; align-items: stretch;
+    width: min(660px, calc(100% - 32px)); min-height: 104px;
+    border: 1px solid rgba(217, 207, 170, .34); border-radius: 5px;
+    background: linear-gradient(110deg, rgba(14, 32, 31, .98), rgba(12, 23, 25, .97));
+    box-shadow: 0 12px 42px rgba(0,0,0,.45); color: #f0f1e5;
+    z-index: 50; overflow: hidden; opacity: 1;
+    transition: opacity .25s ease;
+}
+.radio-voice-banner[data-tone='eerie'] { --radio-accent: #ab9cd8; border-color: rgba(179, 165, 218, .42); }
+.radio-voice-banner.is-hiding { opacity: 0; pointer-events: none; }
+.radio-voice-art { position: relative; width: 118px; flex: 0 0 118px; background: #1d3835; overflow: hidden; }
+.radio-voice-art img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.radio-voice-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 55%, rgba(12, 26, 26, .62)); pointer-events: none; }
+.radio-voice-content { flex: 1; min-width: 0; padding: 15px 35px 15px 17px; }
+.radio-voice-header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 9px; }
+.radio-voice-kicker { display: inline-flex; align-items: center; gap: 7px; color: var(--radio-accent); font-size: 9px; font-weight: 800; letter-spacing: .16em; }
+.radio-voice-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--radio-accent); box-shadow: 0 0 8px var(--radio-accent); }
+.radio-voice-frequency { color: #c3cfc1; font-size: 10px; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.radio-voice-text { margin: 0; color: #ebeee2; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.radio-voice-close { position: absolute; top: 9px; right: 10px; width: 27px; height: 27px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: #b5c4b9; font-size: 20px; line-height: 1; cursor: pointer; }
+.radio-voice-close:hover, .radio-voice-close:focus-visible { color: #fff; border-color: var(--radio-accent); outline: none; }
+@media (max-width: 600px) {
+    .radio-voice-banner { bottom: max(105px, env(safe-area-inset-bottom)); width: calc(100% - 22px); min-height: 90px; }
+    .radio-voice-art { width: 76px; flex-basis: 76px; }
+    .radio-voice-content { padding: 11px 31px 11px 12px; }
+    .radio-voice-header { margin-bottom: 6px; gap: 4px 8px; }
+    .radio-voice-kicker { font-size: 8px; letter-spacing: .1em; }
+    .radio-voice-text { font-size: 12px; line-height: 1.4; }
+}
+@media (prefers-reduced-motion: reduce) { .radio-voice-banner { transition: none; } }

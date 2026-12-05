@@ -14,7 +14,7 @@
         image.onerror = () => { console.warn(`Texture atlas unavailable: ${name}`); resolve(false); };
         image.src = `assets/textures/${name}-atlas.png`;
     }));
-    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter'].map(name => new Promise(resolve => {
+    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { sprites[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Sprite unavailable: ${name}`); resolve(false); };
