@@ -355,7 +355,11 @@
                     xp = 20;
                 }
 
-                player.inventory.addItem(catchId, 1);
+                if (player.inventory.addItem(catchId, 1) < 1) {
+                    this.game.world.addDroppedItem(catchId, 1, player.x, player.y);
+                    this.game.showNotification('Інвентар повний: улов залишився поруч.', 'warning');
+                }
+                if (this.game.survivalPlus?.stats) this.game.survivalPlus.stats.fishCaught++;
                 player.addXP(xp);
                 this.game.showNotification(`🎉 Вдале підсікання! Спіймано: ${window.ITEM_DB[catchId]?.name || catchId}!`, 'success');
                 this.game.spawnParticles(fs.floatX, fs.floatY, '#38BDF8', 20);

@@ -136,7 +136,7 @@ class InputManager {
         }
     }
     handleTouch(e) {
-        if (e.target instanceof Element && e.target.closest('.anomaly-dialog')) return;
+        if (e.target instanceof Element && e.target.closest('.anomaly-dialog, #frontier-pen-modal')) return;
         e.preventDefault();
         this.joystickActive = false;
         this.joystickDir = { x: 0, y: 0 };
