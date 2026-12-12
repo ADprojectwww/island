@@ -913,7 +913,8 @@
                 if (overlay) overlay.style.display = 'block';
                 if (divingHud) divingHud.style.display = 'flex';
 
-                this.oxygen -= dt;
+                if (!this.game.spaceAcc?.hasAccessory('acc_space_visor')) this.oxygen -= dt;
+                else this.oxygen = this.maxOxygen;
                 const oxBar = document.getElementById('oxygen-bar-fill');
                 const oxText = document.getElementById('oxygen-text');
                 if (oxBar) oxBar.style.width = `${Math.max(0, (this.oxygen / this.maxOxygen) * 100)}%`;

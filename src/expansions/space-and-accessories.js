@@ -33,7 +33,7 @@
             'acc_wing_cape': {
                 id: 'acc_wing_cape', name: 'Крилатий плащ', icon: 'acc_wing_cape',
                 category: 'accessory', maxStack: 1,
-                description: 'Аксесуар: +25% швидкість та -35% витрати енергії'
+                description: 'Аксесуар: +25% швидкість та поступове відновлення енергії'
             },
             'acc_space_visor': {
                 id: 'acc_space_visor', name: 'Космічний візор', icon: 'acc_space_visor',
@@ -102,6 +102,26 @@
         };
     }
 
+    const spaceAtlas = new Image();
+    spaceAtlas.src = 'assets/sprites/space-atlas.png';
+    function drawSpaceSprite(ctx, cell, x, y, w, h) {
+        if (!spaceAtlas.complete || !spaceAtlas.naturalWidth) return false;
+        const sw = spaceAtlas.naturalWidth / 2, sh = spaceAtlas.naturalHeight / 2;
+        ctx.drawImage(spaceAtlas, (cell % 2) * sw, Math.floor(cell / 2) * sh, sw, sh, x - w / 2, y - h / 2, w, h);
+        return true;
+    }
+
+    const accessoryAtlas = new Image();
+    accessoryAtlas.src = 'assets/sprites/accessories-atlas.png';
+    const accessoryCells = { acc_sunglasses: 0, acc_titanium_amulet: 1, acc_wing_cape: 2, acc_space_visor: 3, acc_star_halo: 4 };
+    function drawAccessoryIcon(ctx, id, x, y, size) {
+        const cell = accessoryCells[id];
+        if (cell === undefined || !accessoryAtlas.complete || !accessoryAtlas.naturalWidth) return false;
+        const sw = accessoryAtlas.naturalWidth / 3, sh = accessoryAtlas.naturalHeight / 2;
+        ctx.drawImage(accessoryAtlas, (cell % 3) * sw, Math.floor(cell / 3) * sh, sw, sh, x, y, size, size);
+        return true;
+    }
+
     const SPACE_LIMITS = { left: 100, right: 1500, top: 100, bottom: 1100 };
     const SPACE_PORTAL = { x: 800, y: 600 };
 
@@ -114,6 +134,8 @@
             this.inSpace = false;
             this.spaceReturn = null;
             this.spaceOxygen = 100;
+            this.elapsed = 0;
+            this.laserCooldown = 0;
             this.lasers = []; // [{ x, y, vx, vy, life }]
             this.stars = Array.from({ length: 140 }, () => ({
                 x: Math.random() * 1600,
@@ -135,8 +157,8 @@
                 const ang = Math.random() * Math.PI * 2;
                 const dist = 160 + Math.random() * 440;
                 this.asteroids.push({
-                    x: SPACE_PORTAL.x + Math.cos(ang) * dist,
-                    y: SPACE_PORTAL.y + Math.sin(ang) * dist,
+                    x: Math.max(SPACE_LIMITS.left + 40, Math.min(SPACE_LIMITS.right - 40, SPACE_PORTAL.x + Math.cos(ang) * dist)),
+                    y: Math.max(SPACE_LIMITS.top + 40, Math.min(SPACE_LIMITS.bottom - 40, SPACE_PORTAL.y + Math.sin(ang) * dist)),
                     r: 18 + Math.random() * 18,
                     hp: 60,
                     maxHp: 60,
@@ -154,12 +176,16 @@
             if (!p) return;
 
             // Бонуси аксесуарів
+            this.elapsed += dt;
+            this.equippedAccessories = this.equippedAccessories.filter(id => p.inventory?.hasItem(id, 1));
             this._applyAccessoryBonuses(dt, p);
 
             if (!this.inSpace) return;
 
             // Рух на космічній тарілці у Космосі
             const inp = this.game.input;
+            inp?.updateMouseWorld(this.game.camera);
+            this.laserCooldown = Math.max(0, this.laserCooldown - dt);
             const mv = inp ? inp.getMovement() : { x: 0, y: 0 };
             const ufoSpeed = 240;
             if (mv.x || mv.y) {
@@ -178,12 +204,14 @@
                 if (this.spaceOxygen <= 0 && Math.random() < dt * 1.5) {
                     p.health = Math.max(0, p.health - 5);
                     this.game.showNotification('⚠️ Закінчується кисень у Космосі! Поверніться на Землю або вдягніть Космічний візор!', 'danger');
+                    if (p.health <= 0) { this.exitSpace(); return; }
                 }
             }
 
             // Лазер тарілки по астероїдах ([F] або клік)
-            if ((inp?.wasPressed('f') || inp?.wasPressed(' ') || inp?.clicked) && (performance.now() - (this._lastLaser || 0) > 260)) {
-                this._lastLaser = performance.now();
+            if ((inp?.wasPressed('f') || inp?.wasPressed(' ') || inp?.clicked || inp?.shotClicked) && this.laserCooldown <= 0) {
+                this.laserCooldown = 0.26;
+                inp.shotClicked = false;
                 const ang = inp?.mouseX !== undefined
                     ? Math.atan2(inp.mouseWorldY - p.y, inp.mouseWorldX - p.x)
                     : 0;
@@ -209,9 +237,9 @@
                         hit = true;
                         if (ast.hp <= 0) {
                             this.asteroids.splice(j, 1);
-                            p.inventory?.addItem('space_crystal', 1 + (Math.random() < 0.4 ? 1 : 0));
-                            p.inventory?.addItem('metal_scrap', 2);
-                            if (Math.random() < 0.35) p.inventory?.addItem('gold_coin', 2);
+                            this._giveLoot('space_crystal', 1 + (Math.random() < 0.4 ? 1 : 0));
+                            this._giveLoot('metal_scrap', 2);
+                            if (Math.random() < 0.35) this._giveLoot('gold_coin', 2);
                             p.addXP?.(35);
                             this.game.showNotification('💎 Астероїд зруйновано! Отримано Космічний кристал!', 'success');
                         }
@@ -221,7 +249,7 @@
                 if (hit || l.life <= 0) this.lasers.splice(i, 1);
             }
 
-            if (this.asteroids.length < 6) this._spawnAsteroids();
+            if (this.asteroids.length === 0) this._spawnAsteroids();
 
             if (inp?.wasPressed('e')) {
                 if (Math.hypot(p.x - SPACE_PORTAL.x, p.y - SPACE_PORTAL.y) < 95) {
@@ -232,8 +260,8 @@
                         nearAst.hp -= 35;
                         if (nearAst.hp <= 0) {
                             this.asteroids.splice(this.asteroids.indexOf(nearAst), 1);
-                            p.inventory?.addItem('space_crystal', 1);
-                            p.inventory?.addItem('metal_scrap', 2);
+                            this._giveLoot('space_crystal', 1);
+                            this._giveLoot('metal_scrap', 2);
                             this.game.showNotification('💎 Зібрано Космічний кристал!', 'success');
                         }
                     }
@@ -244,6 +272,14 @@
             this.game.camera.follow(p.x, p.y, dt);
             inp?.update();
             window.updateHUD?.();
+        }
+
+        _giveLoot(id, count) {
+            const added = this.game.player.inventory?.addItem(id, count) || 0;
+            if (added < count && this.spaceReturn) {
+                this.game.world.addDroppedItem(id, count - added, this.spaceReturn.x, this.spaceReturn.y);
+                this.game.showNotification('Інвентар повний: здобич залишено біля місця запуску.', 'warning');
+            }
         }
 
         _applyAccessoryBonuses(dt, p) {
@@ -272,8 +308,9 @@
             let speedMult = 1;
             if (this.hasAccessory('acc_sunglasses')) speedMult += 0.12;
             if (this.hasAccessory('acc_wing_cape')) speedMult += 0.25;
-            if (speedMult > 1 && !p.inBoat && !p.inBuggy && !this.inSpace) {
-                p.speed = Math.round(120 * speedMult);
+            if (!p.inBoat && !p.inBuggy && !this.inSpace) {
+                const baseSpeed = p.inventory?.hasItem('speed_amulet', 1) ? 170 : 120;
+                p.speed = Math.round(baseSpeed * speedMult);
             }
         }
 
@@ -282,6 +319,7 @@
             if (!p || this.inSpace) return;
             this.spaceReturn = { x: p.x, y: p.y };
             this.inSpace = true;
+            this.lasers = [];
             this.spaceOxygen = 100;
             p.x = SPACE_PORTAL.x;
             p.y = SPACE_PORTAL.y + 70;
@@ -328,7 +366,7 @@
                 ctx.fillRect(0, 0, w, h);
 
                 // Зорі
-                const t = performance.now() / 500;
+                const t = this.elapsed * 2;
                 for (const st of this.stars) {
                     const pos = camera.worldToScreen(st.x, st.y);
                     if (pos.x < -10 || pos.x > w + 10 || pos.y < -10 || pos.y > h + 10) continue;
@@ -339,6 +377,7 @@
                 // Далека планета (Земля / Місяць)
                 const earthPos = camera.worldToScreen(SPACE_PORTAL.x, SPACE_PORTAL.y);
                 ctx.save();
+                if (!drawSpaceSprite(ctx, 2, earthPos.x, earthPos.y, 120, 120)) {
                 ctx.fillStyle = '#0284C7';
                 ctx.beginPath(); ctx.arc(earthPos.x, earthPos.y, 44, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = '#22C55E';
@@ -346,6 +385,7 @@
                 ctx.beginPath(); ctx.arc(earthPos.x + 14, earthPos.y + 10, 12, 0, Math.PI * 2); ctx.fill();
                 ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 3;
                 ctx.beginPath(); ctx.arc(earthPos.x, earthPos.y, 50, 0, Math.PI * 2); ctx.stroke();
+                }
                 ctx.fillStyle = '#E0F2FE'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
                 ctx.fillText('🌍 [E] Повернутися на острів', earthPos.x, earthPos.y - 58);
                 ctx.restore();
@@ -355,11 +395,16 @@
                     if (!camera.isVisible(ast.x, ast.y, 60)) continue;
                     const pos = camera.worldToScreen(ast.x, ast.y);
                     ctx.save();
+                    ctx.translate(pos.x, pos.y);
+                    ctx.rotate(ast.rot + this.elapsed * 0.12);
+                    if (!drawSpaceSprite(ctx, 1, 0, 0, ast.r * 2.8, ast.r * 2.8)) {
+                    ctx.translate(-pos.x, -pos.y);
                     ctx.fillStyle = '#475569';
                     ctx.beginPath(); ctx.arc(pos.x, pos.y, ast.r, 0, Math.PI * 2); ctx.fill();
                     ctx.strokeStyle = '#A855F7'; ctx.lineWidth = 2; ctx.stroke();
                     ctx.fillStyle = '#38BDF8';
                     ctx.beginPath(); ctx.arc(pos.x - 4, pos.y - 4, ast.r * 0.28, 0, Math.PI * 2); ctx.fill();
+                    }
                     ctx.restore();
                 }
 
@@ -373,12 +418,15 @@
                 // Космічна тарілка гравця
                 const ufoPos = camera.worldToScreen(p.x, p.y);
                 ctx.save();
+                const bob = Math.sin(this.elapsed * 3) * 3;
+                if (!drawSpaceSprite(ctx, 0, ufoPos.x, ufoPos.y + bob, 90, 90)) {
                 ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
                 ctx.beginPath(); ctx.ellipse(ufoPos.x, ufoPos.y + 6, 30, 12, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = '#94A3B8';
                 ctx.beginPath(); ctx.ellipse(ufoPos.x, ufoPos.y + 2, 26, 10, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = '#38BDF8';
                 ctx.beginPath(); ctx.arc(ufoPos.x, ufoPos.y - 4, 11, Math.PI, 0); ctx.fill();
+                }
                 ctx.restore();
 
                 // HUD кисню в космосі
@@ -390,25 +438,6 @@
                 ctx.fillText(`🛸 КОСМОС | Кисень: ${Math.round(this.spaceOxygen)}% | [F/ЛКМ] Лазер`, w / 2, 73);
                 ctx.restore();
                 return;
-            }
-
-            // Космічна тарілка на острові
-            if (this.game.buildingSystem) {
-                for (const b of this.game.buildingSystem.buildings) {
-                    if (b.type !== 'ufo_pad' || !camera.isVisible(b.x, b.y, 80)) continue;
-                    const pos = camera.worldToScreen(b.x, b.y);
-                    ctx.save();
-                    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-                    ctx.beginPath(); ctx.ellipse(pos.x, pos.y + 8, 32, 12, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#CBD5E1';
-                    ctx.beginPath(); ctx.ellipse(pos.x, pos.y, 28, 11, 0, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = '#38BDF8';
-                    ctx.beginPath(); ctx.arc(pos.x, pos.y - 6, 12, Math.PI, 0); ctx.fill();
-                    const near = p && Math.hypot(p.x - b.x, p.y - b.y) < 75;
-                    ctx.fillStyle = '#BAE6FD'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-                    ctx.fillText(near ? '🛸 [E] Летіти в Космос!' : '🛸 Космічна тарілка', pos.x, pos.y - 24);
-                    ctx.restore();
-                }
             }
 
             // Візуал аксесуарів на персонажі
@@ -521,8 +550,13 @@
             data = origCollect.call(this, data);
             if (this.spaceAcc) {
                 data.spaceAcc = {
-                    equippedAccessories: this.spaceAcc.equippedAccessories
+                    equippedAccessories: this.spaceAcc.equippedAccessories,
+                    appliedMaxHpBonus: this.spaceAcc._appliedMaxHpBonus
                 };
+            }
+            if (this.spaceAcc?.inSpace && this.spaceAcc.spaceReturn) {
+                data.player.x = this.spaceAcc.spaceReturn.x;
+                data.player.y = this.spaceAcc.spaceReturn.y;
             }
             return data;
         };
@@ -533,13 +567,17 @@
             this.spaceAcc = new SpaceAndAccessoriesSystem(this);
             const raw = window.SaveManager?.load();
             if (raw?.spaceAcc?.equippedAccessories) {
-                this.spaceAcc.equippedAccessories = raw.spaceAcc.equippedAccessories;
+                this.spaceAcc.equippedAccessories = raw.spaceAcc.equippedAccessories.filter(id => window.ITEM_DB[id]?.category === 'accessory' && this.player.inventory.hasItem(id, 1)).slice(0, 2);
+                this.spaceAcc._appliedMaxHpBonus = raw.spaceAcc.appliedMaxHpBonus ?? (raw.spaceAcc.equippedAccessories.includes('acc_titanium_amulet') ? 40 : 0);
             }
         };
 
         const origUpdate = Game.prototype.update;
         Game.prototype.update = function (dt) {
-            if (this.spaceAcc?.inSpace) return this.spaceAcc.update(dt);
+            if (this.spaceAcc?.inSpace) {
+                window.GameTextures?.advance(dt);
+                return this.spaceAcc.update(dt);
+            }
             origUpdate.call(this, dt);
             if (this.spaceAcc) this.spaceAcc.update(dt);
         };
@@ -551,6 +589,24 @@
             if (this.spaceAcc && this.camera) {
                 this.spaceAcc.render(this.ctx, this.camera);
             }
+        };
+
+        const origDrawBuilding = Game.prototype.drawBuilding;
+        Game.prototype.drawBuilding = function (building, pos, def) {
+            if (building.type !== 'ufo_pad') return origDrawBuilding.call(this, building, pos, def);
+            const t = this.spaceAcc?.elapsed || 0;
+            this.ctx.save();
+            if (!drawSpaceSprite(this.ctx, 0, pos.x, pos.y + Math.sin(t * 2) * 2, 88, 88)) {
+                this.ctx.fillStyle = '#94a3b8';
+                this.ctx.beginPath(); this.ctx.ellipse(pos.x, pos.y, 28, 11, 0, 0, Math.PI * 2); this.ctx.fill();
+                this.ctx.fillStyle = '#38bdf8';
+                this.ctx.beginPath(); this.ctx.arc(pos.x, pos.y - 6, 12, Math.PI, 0); this.ctx.fill();
+            }
+            if (Math.hypot(this.player.x - building.x, this.player.y - building.y) < 75) {
+                this.ctx.fillStyle = '#e0f2fe'; this.ctx.font = 'bold 11px sans-serif'; this.ctx.textAlign = 'center';
+                this.ctx.fillText('[E] Летіти в космос', pos.x, pos.y - 36);
+            }
+            this.ctx.restore();
         };
 
         const origInteract = Game.prototype.handleInteraction;
@@ -577,6 +633,9 @@
         const origIcon = window.drawItemIcon;
         window.drawItemIcon = function (ctx, itemId, x, y, size) {
             const cx = x + size / 2, cy = y + size / 2, s = size;
+            if (drawAccessoryIcon(ctx, itemId, x, y, size)) return;
+            if (itemId === 'ufo_ship_item' && drawSpaceSprite(ctx, 0, cx, cy, size, size)) return;
+            if (itemId === 'space_crystal' && drawSpaceSprite(ctx, 3, cx, cy, size, size)) return;
             if (itemId === 'ufo_ship_item') {
                 ctx.save();
                 ctx.fillStyle = '#94A3B8'; ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.05, s * 0.34, s * 0.14, 0, 0, Math.PI * 2); ctx.fill();
