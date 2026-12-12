@@ -422,26 +422,13 @@ window.BunkerSystem = class BunkerSystem {
         ctx.save();
         ctx.translate(pos.x, pos.y);
 
-        // Фон бункера
-        ctx.fillStyle = this.unlocked ? '#374151' : '#1F2937';
-        ctx.fillRect(-28, -28, 56, 56);
-        ctx.strokeStyle = this.unlocked ? '#F59E0B' : '#6B7280';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(-28, -28, 56, 56);
-
-        // Люк
-        ctx.fillStyle = this.isOpen ? '#059669' : '#DC2626';
-        ctx.fillRect(-16, -16, 32, 32);
-        ctx.strokeStyle = '#9CA3AF';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-16, -16, 32, 32);
-
-        // Іконка
-        ctx.fillStyle = '#F1F5F9';
-        ctx.font = 'bold 18px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(this.unlocked ? '🔓' : '🔒', 0, 0);
+        if (window.GameTextures) {
+            window.GameTextures.drawBuilding(ctx, 'bunker_hatch', 0, 0, 72, 64);
+        } else {
+            ctx.fillStyle = '#374151'; ctx.fillRect(-28, -28, 56, 56);
+        }
+        ctx.fillStyle = this.unlocked ? '#4ade80' : '#fb7185';
+        ctx.beginPath(); ctx.arc(22, -18, 4, 0, Math.PI * 2); ctx.fill();
 
         // Мітка
         ctx.font = '10px sans-serif';
