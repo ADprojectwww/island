@@ -1050,9 +1050,18 @@
 
             // Мінісубмарина
             if (p.inSubmarine) {
-                p.inSubmarine = false;
-                p.x += 26;
-                this.showNotification('🤿 Ви вийшли з мінісубмарини.', 'info');
+                const ts = this.world.tileSize;
+                let shore = null;
+                for (let radius = 1; radius <= 3 && !shore; radius++) {
+                    for (let dy = -radius; dy <= radius && !shore; dy++) for (let dx = -radius; dx <= radius; dx++) {
+                        const x = p.x + dx * ts, y = p.y + dy * ts;
+                        if (Math.hypot(x - p.x, y - p.y) > 96 || this.world.getTileAtWorld(x, y) < 2) continue;
+                        if (this.world.isWalkable(x, y, p.width, p.height, this.buildingSystem)) { shore = { x, y }; break; }
+                    }
+                }
+                if (!shore) { this.showNotification('Підійдіть ближче до берега, щоб вийти з мінісубмарини.', 'warning'); return; }
+                p.inSubmarine = false; p.x = shore.x; p.y = shore.y;
+                this.showNotification('🤿 Ви вийшли з мінісубмарини на берег.', 'info');
                 return;
             }
             if (this.miniSub?.sub && Math.hypot(p.x - this.miniSub.sub.x, p.y - this.miniSub.sub.y) < 60) {

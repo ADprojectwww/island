@@ -66,7 +66,7 @@
             'leaf_bed_item':     { id:'leaf_bed_item',     name:'Ліжко з листя',          icon:'b_bed',         category:'building', maxStack:2,  placeable:'leaf_bed',    description:'Затишне ліжко. Дозволяє поспати [E] і пропустити ніч' },
 
             // Новий транспорт, бойовий човен, станки та військове спорядження
-            'buggy_item':        { id:'buggy_item',        name:'Саморобний баггі',       icon:'buggy_ico',     category:'tool',     maxStack:1,  description:'Всюдихід для швидкої їзди по суші та мілині з багажником на 12 слотів [E]' },
+            'buggy_item':        { id:'buggy_item',        name:'Саморобний баггі',       icon:'buggy_ico',     category:'tool',     maxStack:1,  description:'Всюдихід для швидкої їзди по суші з багажником на 12 слотів [E]' },
             'boat_gun_item':     { id:'boat_gun_item',     name:'Корабельний кулемет',   icon:'boat_gun_ico',  category:'tool',     maxStack:1,  description:'Встановлює кулемет на ніс човна. Стріляє [Пробіл / ЛКМ] під час плавання' },
             'blast_furnace_item':{ id:'blast_furnace_item',name:'Доменна піч',          icon:'b_furnace',     category:'building', maxStack:2,  placeable:'blast_furnace', description:'Станок для виплавки скла, цегли, сталі та обсидіану [E]' },
             'alarm_system_item': { id:'alarm_system_item', name:'Охоронна сигналізація',icon:'b_alarm',       category:'building', maxStack:5,  placeable:'alarm_system',  description:'Датчик руху: вмикає червоні сирени та сповіщає турелі при наближенні ворогів' },
@@ -942,8 +942,14 @@
 
         surfaceDiving() {
             this.isDiving = false;
+            const p = this.game.player, w = this.game.world;
+            if (p && w && !p.inBoat && !p.inCustomShip && !p.inSubmarine &&
+                !w.isWalkable(p.x, p.y, p.width, p.height, this.game.buildingSystem)) {
+                const land = w.findNearestLand(p.x, p.y, p.width, p.height, this.game.buildingSystem);
+                if (land) { p.x = land.x; p.y = land.y; }
+            }
             if (window.soundSystem) window.soundSystem.playSplash();
-            this.game.showNotification('🌊 Ви піднялися на поверхню води.', 'success');
+            this.game.showNotification('🌊 Ви піднялися на поверхню біля берега.', 'success');
         }
 
         // 8. Автоматичні турелі (Turrets)
@@ -1245,54 +1251,29 @@
         // 14. Баггі (Всюдихід)
         ensureBuggyOnShore() {
             if (!this.buggy || !this.game.world) return;
-            const w = this.game.world;
-            const ts = w.tileSize || 32;
-            const curTile = w.getTileAtWorld(this.buggy.x, this.buggy.y);
-            this.buggy.shoreChecked = true;
-            // Якщо баггі на суші (пляж 2 або трава 3) — все ок
-            if (curTile === 2 || curTile === 3) return;
-            const p = this.game.player;
-            const startTx = p ? Math.floor(p.x / ts) : Math.floor(w.width / 2);
-            const startTy = p ? Math.floor(p.y / ts) : Math.floor(w.height / 2);
-            // Шукаємо найближчий берег (тайл 2 біля води) або сушу (тайл 2/3)
-            let bestPos = null;
-            for (let r = 1; r <= 30 && !bestPos; r++) {
-                for (let dy = -r; dy <= r && !bestPos; dy++) {
-                    for (let dx = -r; dx <= r && !bestPos; dx++) {
-                        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-                        const tx = startTx + dx;
-                        const ty = startTy + dy;
-                        if (tx < 1 || ty < 1 || tx >= w.width - 1 || ty >= w.height - 1) continue;
-                        const t = w.getTile(tx, ty);
-                        if (t === 2) {
-                            bestPos = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
-                        }
-                    }
+            const w = this.game.world, ts = w.tileSize || 32;
+            const bs = this.game.buildingSystem;
+            const canPark = (x, y) => w.getTileAtWorld(x, y) >= 2 && w.isWalkable(x, y, 28, 28, bs);
+            if (w.isWalkable(this.buggy.x, this.buggy.y, 28, 28, bs)) { this.buggy.shoreChecked = true; return; }
+            // Older saves may contain a buggy parked in water. Move it to the
+            // nearest clear land without moving other world objects.
+            const bx = Math.floor(this.buggy.x / ts), by = Math.floor(this.buggy.y / ts);
+            for (let r = 0; r <= Math.max(w.width, w.height); r++) {
+                for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                    const x = (bx + dx + 0.5) * ts, y = (by + dy + 0.5) * ts;
+                    if (!canPark(x, y)) continue;
+                    this.buggy.x = x; this.buggy.y = y; this.buggy.speed = 0;
+                    this.buggy.shoreChecked = true;
+                    if (this.game.player?.inBuggy) { this.game.player.x = x; this.game.player.y = y; }
+                    return;
                 }
-            }
-            if (!bestPos) {
-                for (let r = 1; r <= 20 && !bestPos; r++) {
-                    for (let dy = -r; dy <= r && !bestPos; dy++) {
-                        for (let dx = -r; dx <= r && !bestPos; dx++) {
-                            const tx = startTx + dx;
-                            const ty = startTy + dy;
-                            const t = w.getTile(tx, ty);
-                            if (t === 2 || t === 3) {
-                                bestPos = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
-                            }
-                        }
-                    }
-                }
-            }
-            if (bestPos) {
-                this.buggy.x = bestPos.x;
-                this.buggy.y = bestPos.y;
             }
         }
 
         updateBuggy(dt, p) {
             if (!this.buggy || !this.buggy.active) return;
-            if (!this.buggy.shoreChecked) this.ensureBuggyOnShore();
+            if (!this.buggy.shoreChecked || !this.game.world.isWalkable(this.buggy.x, this.buggy.y, 28, 28, this.game.buildingSystem)) this.ensureBuggyOnShore();
             const b = this.buggy;
 
             if (p.inBuggy) {
@@ -1318,23 +1299,14 @@
                     const ny = b.y + Math.sin(b.angle) * b.speed * dt;
 
                     const world = this.game.world;
-                    let canDrive = true;
-                    if (world) {
-                        const maxW = world.width * world.tileSize - 16;
-                        const maxH = world.height * world.tileSize - 16;
-                        if (nx < 16 || nx > maxW || ny < 16 || ny > maxH) {
-                            canDrive = false;
-                            b.speed = -20;
-                        }
-                        const tx = Math.floor(nx / world.tileSize);
-                        const ty = Math.floor(ny / world.tileSize);
-                        const t = world.getTile(tx, ty);
-                        if (t === 0) { // Глибокий океан
-                            canDrive = false;
-                            b.speed = -30;
-                            this.game.showNotification('⚠️ Баггі зупинився перед глибоким океаном!', 'info');
-                        }
-                    }
+                    // Test the whole vehicle footprint and solid buildings;
+                    // bridges and docks remain valid routes across water.
+                    const canDrive = world && world.isWalkable(nx, ny, 28, 28, this.game.buildingSystem, b.x, b.y);
+                    if (!canDrive) {
+                        b.speed = 0;
+                        if (!b.blocked) this.game.showNotification('🚗 Баггі зупинився перед водою або перешкодою.', 'info');
+                        b.blocked = true;
+                    } else b.blocked = false;
 
                     if (canDrive) {
                         b.x = nx;
@@ -1344,8 +1316,7 @@
                     }
 
                     if (Math.random() < 0.35) {
-                        const isWater = world && world.getTile(Math.floor(b.x/world.tileSize), Math.floor(b.y/world.tileSize)) === 1;
-                        this.game.spawnParticles(b.x - Math.cos(b.angle) * 18, b.y - Math.sin(b.angle) * 18, isWater ? '#93C5FD' : '#D97706', 2);
+                        if (canDrive) this.game.spawnParticles(b.x - Math.cos(b.angle) * 18, b.y - Math.sin(b.angle) * 18, '#D97706', 2);
                     }
                 } else {
                     b.speed = Math.max(0, b.speed - dt * 450);
@@ -1364,9 +1335,17 @@
         exitBuggy() {
             const p = this.game.player;
             if (!p) return;
+            const b = this.buggy, w = this.game.world, bs = this.game.buildingSystem;
+            let spot = null;
+            for (let i = 0; i < 8; i++) {
+                const angle = b.angle + Math.PI / 2 + i * Math.PI / 4;
+                const x = b.x + Math.cos(angle) * 28, y = b.y + Math.sin(angle) * 28;
+                if (w.isWalkable(x, y, p.width, p.height, bs)) { spot = { x, y }; break; }
+            }
+            if (!spot && w.isWalkable(b.x, b.y, p.width, p.height, bs)) spot = { x: b.x, y: b.y };
+            if (!spot) { this.game.showNotification('Немає безпечного місця, щоб вийти з баггі.', 'warning'); return; }
             p.inBuggy = false;
-            p.x = this.buggy.x + Math.cos(this.buggy.angle + Math.PI / 2) * 28;
-            p.y = this.buggy.y + Math.sin(this.buggy.angle + Math.PI / 2) * 28;
+            p.x = spot.x; p.y = spot.y;
             this.game.showNotification('Ви вийшли з баггі.', 'info');
             MegaAudio.playTone(220, 0.1, 'sine', 0.2);
         }
@@ -2336,112 +2315,25 @@
             }
         };
 
-        // Патч ходіння по мілині та плавання у воді (Walk & Swim)
-        if (window.World) {
-            const origIsWalkable = World.prototype.isWalkable;
-            World.prototype.isWalkable = function(wx, wy, pw, ph, buildingSystem, currentX, currentY) {
-                const halfW = (pw || 0) / 2;
-                const halfH = (ph || 0) / 2;
-                if (wx - halfW < 0 || wx + halfW >= this.width * this.tileSize ||
-                    wy - halfH < 0 || wy + halfH >= this.height * this.tileSize) {
-                    return false;
-                }
-                let tx = Math.floor(wx / this.tileSize);
-                let ty = Math.floor(wy / this.tileSize);
-                if (tx < 0 || tx >= this.width || ty < 0 || ty >= this.height) return false;
-                let tType = this.getTile(tx, ty);
-
-                // Світлоголуба вода (1) та океан (0) — ПЛАВАЄМО ТА ХОДИМО!
-                if (tType === 1 || tType === 0) {
-                    // Баггі зупиняється перед глибоким океаном (може їздити по мілині 1, але не в океан 0)
-                    if (window.game?.player?.inBuggy && tType === 0) {
-                        return false;
-                    }
-                    if (buildingSystem) {
-                        let rects = buildingSystem.getCollisionRects();
-                        for (let r of rects) {
-                            if (!r.passable) {
-                                let collides = (wx + pw/2 > r.x - r.w/2 && wx - pw/2 < r.x + r.w/2 &&
-                                               wy + ph/2 > r.y - r.h/2 && wy - ph/2 < r.y + r.h/2);
-                                if (collides) return false;
-                            }
-                        }
-                    }
-                    return true;
-                }
-
-                return origIsWalkable.call(this, wx, wy, pw, ph, buildingSystem, currentX, currentY);
-            };
-        }
-
-        // Патч оновлення гравця (Плавання, витривалість, керування баггі)
+        // The base World.isWalkable keeps both shallow and deep water
+        // inaccessible on foot, except where a bridge or dock supports it.
         if (window.Player) {
             const origPlayerUpdate = Player.prototype.update;
             Player.prototype.update = function(dt, input, world, buildingSystem) {
                 const ms = window.game?.megaSystem;
-
-                // Якщо гравець на спостережній вишці — залишається на майданчику
                 if (this.onWatchtower) {
                     this.x = this.onWatchtower.x;
                     this.y = this.onWatchtower.y - 22;
                     return;
                 }
-
-                // Керування баггі замість звичайного бігу
                 if (this.inBuggy && ms && ms.buggy) {
-                    ms.updateBuggy(dt, this);
+                    // MegaExpansionSystem.update moves the buggy once per frame.
+                    this.x = ms.buggy.x; this.y = ms.buggy.y;
                     return;
                 }
-
-                // Перевірка поточного тайла під ногами гравця
-                if (world && !this.inBoat) {
-                    const tx = Math.floor(this.x / world.tileSize);
-                    const ty = Math.floor(this.y / world.tileSize);
-                    const tType = world.getTile(tx, ty);
-
-                    if (tType === 0) {
-                        this.isSwimming = true;
-                        this.isWading = false;
-                    } else if (tType === 1) {
-                        this.isWading = true;
-                        this.isSwimming = false;
-                    } else {
-                        this.isSwimming = false;
-                        this.isWading = false;
-                    }
-                } else {
-                    this.isSwimming = false;
-                    this.isWading = false;
-                }
-
-                // Модифікація швидкості
-                const baseSpeed = this.speed;
-                if (this.isSwimming) {
-                    this.speed = baseSpeed * 0.72;
-                } else if (this.isWading) {
-                    this.speed = baseSpeed * 0.85;
-                }
-
+                this.isSwimming = false;
+                this.isWading = false;
                 origPlayerUpdate.call(this, dt, input, world, buildingSystem);
-                this.speed = baseSpeed;
-
-                // Витрата енергії при плаванні та попередження про втоплення
-                if (this.isSwimming && !this.inBoat) {
-                    if (this.moving) {
-                        this.energy = Math.max(0, this.energy - dt * 0.35);
-                    }
-                    if (this.energy <= 0) {
-                        this.drownTimer = (this.drownTimer || 0) + dt;
-                        if (this.drownTimer > 2.5) {
-                            this.drownTimer = 0;
-                            this.health = Math.max(0, this.health - 4);
-                            window.game?.showNotification('⚠️ Ви виснажені й тонете! Пливіть до мілини або острова!', 'danger');
-                            if (window.soundSystem) window.soundSystem.playHurt();
-                        }
-                    } else {
-                        this.drownTimer = 0;
-                    }
-                }
             };
         }
 

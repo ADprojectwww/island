@@ -50,6 +50,19 @@
 
     const CAVE_LIMITS = { left: 120, right: 620, top: 120, bottom: 440 };
     const CAVE_EXIT = { x: 170, y: 390 };
+    const caveFloor = new Image();
+    caveFloor.src = 'assets/maps/cave-interior.png';
+    const caveOreAtlas = new Image();
+    caveOreAtlas.src = 'assets/sprites/cave-ore-atlas.png';
+    const cavePropsAtlas = new Image();
+    cavePropsAtlas.src = 'assets/sprites/cave-props-atlas.png';
+    const oreCells = { iron_cave: 0, crystal_cave: 1, smuggler_cave: 2, sulfur_cave: 3 };
+    function drawCell(ctx, image, cell, x, y, width, height) {
+        if (!image.complete || !image.naturalWidth) return false;
+        const sw = image.naturalWidth / 2, sh = image.naturalHeight / 2;
+        ctx.drawImage(image, (cell % 2) * sw, Math.floor(cell / 2) * sh, sw, sh, x - width / 2, y - height / 2, width, height);
+        return true;
+    }
 
     class CavesQuestsRescueSystem {
         constructor(game) {
@@ -211,6 +224,14 @@
             this.game.showNotification('🪜 Ви вийшли з печери на поверхню.', 'info');
         }
 
+        giveCaveLoot(id, count) {
+            const added = this.game.player.inventory?.addItem(id, count) || 0;
+            if (added < count && this.caveReturn) {
+                this.game.world.addDroppedItem(id, count - added, this.caveReturn.x, this.caveReturn.y);
+                this.game.showNotification('Інвентар повний: решту здобичі залишено біля входу до печери.', 'warning');
+            }
+        }
+
         interactInCave() {
             const p = this.game.player;
             const c = this.activeCave;
@@ -223,8 +244,8 @@
             const vein = c.veins.find(v => !v.mined && Math.hypot(p.x - v.x, p.y - v.y) < 55);
             if (vein) {
                 vein.mined = true;
-                p.inventory?.addItem(c.ore, 2 + Math.floor(Math.random() * 2));
-                p.inventory?.addItem('stone', 2);
+                this.giveCaveLoot(c.ore, 2 + Math.floor(Math.random() * 2));
+                this.giveCaveLoot('stone', 2);
                 p.addXP?.(20);
                 if (window.soundSystem) window.soundSystem.playMine();
                 this.game.showNotification(`⛏️ Ви добули ресурси з жили (${window.ITEM_DB?.[c.ore]?.name || c.ore})!`, 'success');
@@ -232,8 +253,8 @@
             }
             if (!c.chestOpened && Math.hypot(p.x - 560, p.y - 180) < 60) {
                 c.chestOpened = true;
-                p.inventory?.addItem(c.bonus, 3);
-                p.inventory?.addItem('gold_coin', 3);
+                this.giveCaveLoot(c.bonus, 3);
+                this.giveCaveLoot('gold_coin', 3);
                 p.addXP?.(35);
                 this.game.showNotification(`🎁 Знайдено підземну схованку в печері!`, 'success');
                 return true;
@@ -371,45 +392,52 @@
 
                 const tl = camera.worldToScreen(CAVE_LIMITS.left - 30, CAVE_LIMITS.top - 30);
                 const br = camera.worldToScreen(CAVE_LIMITS.right + 30, CAVE_LIMITS.bottom + 30);
-                ctx.fillStyle = '#1C1917';
-                ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-                ctx.strokeStyle = c.color;
-                ctx.lineWidth = 3;
-                ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                const mapWidth = br.x - tl.x, mapHeight = br.y - tl.y;
+                if (caveFloor.complete && caveFloor.naturalWidth) {
+                    ctx.drawImage(caveFloor, tl.x, tl.y, mapWidth, mapHeight);
+                    // A faint wash gives each cave its own mineral atmosphere.
+                    ctx.save(); ctx.globalAlpha = 0.06; ctx.fillStyle = c.color;
+                    ctx.fillRect(tl.x, tl.y, mapWidth, mapHeight); ctx.restore();
+                } else {
+                    ctx.fillStyle = '#1C1917'; ctx.fillRect(tl.x, tl.y, mapWidth, mapHeight);
+                    ctx.strokeStyle = c.color; ctx.lineWidth = 3; ctx.strokeRect(tl.x, tl.y, mapWidth, mapHeight);
+                }
 
-                // Рудні жили
+                // Deposits, treasure and ladder share coordinates with interaction targets.
                 for (const v of c.veins) {
                     if (v.mined) continue;
                     const pos = camera.worldToScreen(v.x, v.y);
-                    ctx.fillStyle = '#44403C';
-                    ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = c.color;
-                    ctx.beginPath(); ctx.arc(pos.x - 4, pos.y - 3, 6, 0, Math.PI * 2); ctx.fill();
+                    if (!drawCell(ctx, caveOreAtlas, oreCells[c.id] ?? 0, pos.x, pos.y, 60, 60)) {
+                        ctx.fillStyle = '#44403C'; ctx.beginPath(); ctx.arc(pos.x, pos.y, 18, 0, Math.PI * 2); ctx.fill();
+                        ctx.fillStyle = c.color; ctx.beginPath(); ctx.arc(pos.x - 4, pos.y - 3, 6, 0, Math.PI * 2); ctx.fill();
+                    }
                     ctx.fillStyle = '#E7E5E4'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-                    ctx.fillText('⛏️ [E] Жила', pos.x, pos.y - 22);
+                    ctx.fillText('⛏️ [E] Жила', pos.x, pos.y - 32);
                 }
-
-                // Скриня в печері
                 if (!c.chestOpened) {
-                    const cPos = camera.worldToScreen(560, 180);
-                    ctx.fillStyle = '#92400E'; ctx.fillRect(cPos.x - 14, cPos.y - 10, 28, 20);
-                    ctx.fillStyle = '#FACC15'; ctx.fillRect(cPos.x - 14, cPos.y - 2, 28, 4);
+                    const pos = camera.worldToScreen(560, 180);
+                    if (!drawCell(ctx, cavePropsAtlas, 0, pos.x, pos.y, 52, 52)) {
+                        ctx.fillStyle = '#92400E'; ctx.fillRect(pos.x - 14, pos.y - 10, 28, 20);
+                    }
                     ctx.fillStyle = '#FEF08A'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-                    ctx.fillText('🎁 [E] Схованка', cPos.x, cPos.y - 16);
+                    ctx.fillText('🎁 [E] Схованка', pos.x, pos.y - 29);
                 }
-
-                // Кажани
+                const t = window.GameTextures?.time || 0;
                 for (const b of this.caveBats) {
                     const pos = camera.worldToScreen(b.x, b.y);
-                    ctx.fillStyle = '#334155';
-                    ctx.beginPath(); ctx.ellipse(pos.x, pos.y, 9, 4, Math.sin(performance.now() / 80) * 0.4, 0, Math.PI * 2); ctx.fill();
+                    const frame = Math.floor(t * 8 + b.x * 0.01) % 2;
+                    ctx.save(); ctx.translate(pos.x, pos.y); if (b.vx < 0) ctx.scale(-1, 1);
+                    if (!drawCell(ctx, cavePropsAtlas, 2 + frame, 0, 0, 42, 38)) {
+                        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.ellipse(0, 0, 9, 4, Math.sin(t * 12) * 0.4, 0, Math.PI * 2); ctx.fill();
+                    }
+                    ctx.restore();
                 }
-
-                // Вихід
                 const ePos = camera.worldToScreen(CAVE_EXIT.x, CAVE_EXIT.y);
-                ctx.fillStyle = '#78350F'; ctx.fillRect(ePos.x - 16, ePos.y - 16, 32, 32);
+                if (!drawCell(ctx, cavePropsAtlas, 1, ePos.x, ePos.y, 55, 55)) {
+                    ctx.fillStyle = '#78350F'; ctx.fillRect(ePos.x - 16, ePos.y - 16, 32, 32);
+                }
                 ctx.fillStyle = '#FDE047'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-                ctx.fillText('🪜 [E] Вийти з печери', ePos.x, ePos.y - 22);
+                ctx.fillText('🪜 [E] Вийти з печери', ePos.x, ePos.y - 31);
 
                 this.game.player.draw(ctx, camera);
                 return;
@@ -527,6 +555,17 @@
                 if (s.rescues?.length) this.cavesQuestsRescue.rescues = s.rescues;
                 this.cavesQuestsRescue.rescuedPeopleCount = s.rescuedPeopleCount || 0;
                 this.cavesQuestsRescue.rescuedPiratesCount = s.rescuedPiratesCount || 0;
+            }
+            // Recover older saves made while walking or driving through water.
+            const p = this.player, w = this.world;
+            if (p && w && !p.inBoat && !p.inCustomShip && !p.inSubmarine && !p.inBuggy && !this.megaSystem?.isDiving &&
+                w.isWater(p.x, p.y) && !w.isWalkable(p.x, p.y, p.width, p.height, this.buildingSystem)) {
+                const land = w.findNearestLand(p.x, p.y, p.width, p.height, this.buildingSystem);
+                if (land) {
+                    p.x = land.x; p.y = land.y;
+                    this.camera.x = p.x; this.camera.y = p.y;
+                    this.showNotification('Вас повернуто на найближчий берег.', 'info');
+                }
             }
         };
 

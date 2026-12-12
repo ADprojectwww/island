@@ -75,7 +75,7 @@
     };
     const walkable = window.World.prototype.isWalkable;
     window.World.prototype.isWalkable = function(x,y,w,h,system,cx,cy) {
-        if (window.game?.world === this && window.game?.megaSystem?.isDiving && !window.game?.anomalyRealms?.active) {
+        if (window.game?.world === this && window.game?.megaSystem?.isDiving && !window.game?.player?.inBuggy && !window.game?.anomalyRealms?.active) {
             return x-w/2 >= 0 && y-h/2 >= 0 && x+w/2 < this.width*this.tileSize && y+h/2 < this.height*this.tileSize;
         }
         return walkable.call(this,x,y,w,h,system,cx,cy);

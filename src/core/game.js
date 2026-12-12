@@ -386,10 +386,15 @@ class Player {
                     if (Math.abs(dx) < halfW && Math.abs(dy) < halfH) {
                         let overlapX = halfW - Math.abs(dx);
                         let overlapY = halfH - Math.abs(dy);
+                        const xPush = this.x + (dx >= 0 ? overlapX : -overlapX);
+                        const yPush = this.y + (dy >= 0 ? overlapY : -overlapY);
+                        const canMoveTo = (x, y) => world.isWalkable(x, y, this.width, this.height, buildingSystem, this.x, this.y);
                         if (overlapX < overlapY) {
-                            this.x += (dx >= 0 ? overlapX : -overlapX);
+                            if (canMoveTo(xPush, this.y)) this.x = xPush;
+                            else if (canMoveTo(this.x, yPush)) this.y = yPush;
                         } else {
-                            this.y += (dy >= 0 ? overlapY : -overlapY);
+                            if (canMoveTo(this.x, yPush)) this.y = yPush;
+                            else if (canMoveTo(xPush, this.y)) this.x = xPush;
                         }
                     }
                 }
@@ -500,6 +505,9 @@ class Player {
 }
 
 // --- World ---
+const HOME_ISLAND_CENTER = 60;
+const HOME_ISLAND_RADIUS = 54;
+const HOME_ISLAND_VERSION = 2;
 class World {
     constructor(width, height, tileSize) {
         this.width = width;
@@ -511,6 +519,7 @@ class World {
         this.nextResourceId = 0;
         this.nextDroppedId = 0;
         this.noise = new ValueNoise(0.5);
+        this.homeIslandVersion = HOME_ISLAND_VERSION;
     }
     generate() {
         this.tiles = new Array(this.height).fill(0).map(() => new Array(this.width).fill(0));
@@ -518,7 +527,7 @@ class World {
         // small resource islands.  The fixed layout keeps a new game reliable,
         // while the noise makes each shoreline naturally irregular.
         const islands = [
-            { x: 60, y: 60, radius: 34, roughness: 0.16 },
+            { x: HOME_ISLAND_CENTER, y: HOME_ISLAND_CENTER, radius: HOME_ISLAND_RADIUS, roughness: 0.16 },
             { x: 20, y: 23, radius: 14, roughness: 0.19 },
             { x: 99, y: 23, radius: 11, roughness: 0.20 },
             { x: 99, y: 91, radius: 16, roughness: 0.17 },
@@ -889,6 +898,91 @@ class World {
             ctx.restore();
         }
     }
+    findNearestLand(wx, wy, width = 24, height = 24, buildingSystem = null) {
+        const startX = Math.floor(wx / this.tileSize), startY = Math.floor(wy / this.tileSize);
+        for (let r = 0; r <= Math.max(this.width, this.height); r++) {
+            for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                const tx = startX + dx, ty = startY + dy;
+                if (tx < 0 || ty < 0 || tx >= this.width || ty >= this.height || this.getTile(tx, ty) < 2) continue;
+                const x = (tx + 0.5) * this.tileSize, y = (ty + 0.5) * this.tileSize;
+                if (this.isWalkable(x, y, width, height, buildingSystem)) return { x, y };
+            }
+        }
+        return null;
+    }
+    expandSavedHomeIsland(save) {
+        if (this.homeIslandVersion >= HOME_ISLAND_VERSION) return 0;
+        const ts = this.tileSize, protectedTiles = new Set(), seen = new WeakSet();
+        const protect = (wx, wy, radius = 2) => {
+            if (!Number.isFinite(wx) || !Number.isFinite(wy)) return;
+            const tx = Math.floor(wx / ts), ty = Math.floor(wy / ts);
+            if (tx < 0 || ty < 0 || tx >= this.width || ty >= this.height) return;
+            for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+                const x = tx + dx, y = ty + dy;
+                if (x >= 0 && y >= 0 && x < this.width && y < this.height) protectedTiles.add(y * this.width + x);
+            }
+        };
+        // Saved entities, buildings, drops, wrecks and exploration sites keep
+        // their surroundings. Tile arrays are not world-coordinate objects.
+        const visit = value => {
+            if (!value || typeof value !== 'object' || seen.has(value)) return;
+            seen.add(value);
+            if (Number.isFinite(value.x) && Number.isFinite(value.y)) protect(value.x, value.y);
+            if (Array.isArray(value)) { for (const item of value) visit(item); return; }
+            for (const [key, item] of Object.entries(value)) if (key !== 'tiles') visit(item);
+        };
+        visit(save);
+        // Keep an existing route to open sea for each saved vessel. Search
+        // the original water before adding land, then protect that channel.
+        const vessels = [save.boat, save.shipsAndAnomalies?.ship, save.shipsAndAnomalies?.sub,
+            ...(save.pirateManager?.pirates || [])];
+        for (const vessel of vessels) {
+            if (!vessel || !Number.isFinite(vessel.x) || !Number.isFinite(vessel.y)) continue;
+            const tx = Math.floor(vessel.x / ts), ty = Math.floor(vessel.y / ts);
+            if (tx < 0 || ty < 0 || tx >= this.width || ty >= this.height) continue;
+            const total = this.width * this.height, previous = new Int32Array(total).fill(-1), queue = new Int32Array(total);
+            let head = 0, tail = 0, found = -1;
+            const enqueue = (x, y, parent) => {
+                if (x < 0 || y < 0 || x >= this.width || y >= this.height || this.tiles[y][x] >= 2) return;
+                const index = y * this.width + x;
+                if (previous[index] !== -1) return;
+                previous[index] = parent; queue[tail++] = index;
+            };
+            enqueue(tx, ty, -2);
+            if (!tail) { enqueue(tx - 1, ty, -2); enqueue(tx + 1, ty, -2); enqueue(tx, ty - 1, -2); enqueue(tx, ty + 1, -2); }
+            while (head < tail) {
+                const index = queue[head++], x = index % this.width, y = Math.floor(index / this.width);
+                if (x === 0 || y === 0 || x === this.width - 1 || y === this.height - 1) { found = index; break; }
+                enqueue(x - 1, y, index); enqueue(x + 1, y, index); enqueue(x, y - 1, index); enqueue(x, y + 1, index);
+            }
+            while (found >= 0) {
+                protect(((found % this.width) + 0.5) * ts, (Math.floor(found / this.width) + 0.5) * ts, 2);
+                found = previous[found];
+            }
+        }
+        let added = 0;
+        for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
+            if (this.tiles[y][x] >= 2 || protectedTiles.has(y * this.width + x)) continue;
+            const dist = Math.hypot(x - HOME_ISLAND_CENTER, y - HOME_ISLAND_CENTER);
+            if (dist > HOME_ISLAND_RADIUS * 1.1) continue;
+            const n = this.noise.octaveNoise(x * 0.065, y * 0.065, 4, 0.52);
+            const elevation = Math.max(0, 1 - dist / HOME_ISLAND_RADIUS) + (n - 0.5) * 0.16;
+            const type = elevation > 0.82 ? 5 : elevation > 0.64 ? 4 : elevation > 0.39 ? 3 : elevation > 0.18 ? 2 : 0;
+            if (!type) continue;
+            this.tiles[y][x] = type;
+            added++;
+            if (Math.random() < 0.05) {
+                const types = type === 2 ? ['palm', 'coconut_palm'] : type === 3 ? ['tree', 'bush', 'branch_pile', 'fiber_plant', 'rock_node'] : type === 4 ? ['tree', 'berry_bush', 'mushroom_spot', 'fiber_plant'] : ['rock_node'];
+                const resourceType = types[Math.floor(Math.random() * types.length)];
+                this.resources.push({ id: 'res_' + this.nextResourceId++, type: resourceType,
+                    x: (x + 0.5) * ts, y: (y + 0.5) * ts, health: 100, maxHealth: 100,
+                    respawnTime: this.getRespawnTime(resourceType), depleted: false, depletedAt: 0 });
+            }
+        }
+        this.homeIslandVersion = HOME_ISLAND_VERSION;
+        return added;
+    }
     serialize() {
         return {
             tiles: this.tiles,
@@ -896,6 +990,7 @@ class World {
             droppedItems: this.droppedItems,
             nextResourceId: this.nextResourceId,
             nextDroppedId: this.nextDroppedId,
+            homeIslandVersion: this.homeIslandVersion,
             seed: this.noise.seed
         };
     }
@@ -904,6 +999,7 @@ class World {
         const oldWidth = data.tiles[0]?.length || 0;
         let w = new World(Math.max(width, oldWidth), Math.max(height, oldHeight), tileSize);
         w.noise = new ValueNoise(data.seed ?? 0.5);
+        w.homeIslandVersion = data.homeIslandVersion ?? 1;
         if (oldWidth < w.width || oldHeight < w.height) {
             // Generate only the newly accessible area; preserve all old tiles
             // and objects exactly where the player left them.
@@ -1331,6 +1427,7 @@ class Game {
         if (!data) return;
         
         this.world = World.deserialize(data.world, this.worldWidth, this.worldHeight, this.tileSize);
+        this.world.expandSavedHomeIsland(data);
         this.worldWidth = this.world.width;
         this.worldHeight = this.world.height;
         this.player = Player.deserialize(data.player);
