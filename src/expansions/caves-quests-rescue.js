@@ -507,6 +507,10 @@
                     rescuedPiratesCount: s.rescuedPiratesCount
                 };
             }
+            if (this.cavesQuestsRescue?.activeCave && this.cavesQuestsRescue.caveReturn) {
+                data.player.x = this.cavesQuestsRescue.caveReturn.x;
+                data.player.y = this.cavesQuestsRescue.caveReturn.y;
+            }
             return data;
         };
 

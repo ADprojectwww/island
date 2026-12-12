@@ -37,6 +37,8 @@
     const LAB_BACK = { x: 180, y: 270 };
     const labMap = new Image();
     labMap.src = 'assets/maps/secret-lab.png';
+    const archiveMap = new Image();
+    archiveMap.src = 'assets/maps/secret-lab-archive.png';
 
     class SecretLabAndPlaneSystem {
         constructor(game) {
@@ -265,8 +267,9 @@
 
                 const tl = camera.worldToScreen(LAB_LIMITS.left - 30, LAB_LIMITS.top - 30);
                 const br = camera.worldToScreen(LAB_LIMITS.right + 30, LAB_LIMITS.bottom + 30);
-                if (labMap.complete && labMap.naturalWidth) {
-                    ctx.drawImage(labMap, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                const roomMap = this.labRoom === 'archive' ? archiveMap : labMap;
+                if (roomMap.complete && roomMap.naturalWidth) {
+                    ctx.drawImage(roomMap, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
                 } else {
                     ctx.fillStyle = '#1E293B'; ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
                 }
@@ -312,13 +315,8 @@
             if (this.labHatch && camera.isVisible(this.labHatch.x, this.labHatch.y, 60)) {
                 const pos = camera.worldToScreen(this.labHatch.x, this.labHatch.y);
                 ctx.save();
-                ctx.fillStyle = '#334155';
-                ctx.fillRect(pos.x - 20, pos.y - 16, 40, 32);
-                ctx.strokeStyle = '#10B981';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(pos.x - 20, pos.y - 16, 40, 32);
-                ctx.fillStyle = '#34D399';
-                ctx.beginPath(); ctx.arc(pos.x + 12, pos.y - 8, 4, 0, Math.PI * 2); ctx.fill();
+                if (window.GameTextures) window.GameTextures.drawBuilding(ctx, 'bunker_hatch', pos.x, pos.y, 64, 56);
+                else { ctx.fillStyle = '#334155'; ctx.fillRect(pos.x - 20, pos.y - 16, 40, 32); }
                 const near = p && Math.hypot(p.x - this.labHatch.x, p.y - this.labHatch.y) < 60;
                 ctx.fillStyle = '#A7F3D0'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
                 ctx.fillText(near ? '🧪 [E] Таємна лабораторія' : '🧪 Бункер-лабораторія', pos.x, pos.y - 24);

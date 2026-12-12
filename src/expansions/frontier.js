@@ -282,7 +282,10 @@
             if(g.megaSystem?.isDiving) for(const w of this.wrecks) if(cam.isVisible(w.x,w.y,100)) {const q=cam.worldToScreen(w.x,w.y);ctx.save();ctx.fillStyle='#876f50';ctx.fillRect(q.x-25,q.y-11,50,22);ctx.strokeStyle='#d0c19a';ctx.strokeRect(q.x-22,q.y-9,44,18);ctx.fillStyle='#d8f7ff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(w.looted?'Знайдені уламки':'Затонулий вантаж [E]',q.x,q.y-18);ctx.restore();}
             const b=this.boss,s=this.bossState;if(b?.active&&cam.isVisible(b.x,b.y,100)){const q=cam.worldToScreen(b.x,b.y);ctx.save();ctx.fillStyle='#617c7c';ctx.beginPath();ctx.arc(q.x,q.y-12,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9df1e1';ctx.fillRect(q.x-10,q.y-18,7,4);ctx.fillRect(q.x+3,q.y-18,7,4);if(s.windup>0){ctx.strokeStyle='#fb7185';ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,100,0,Math.PI*2);ctx.stroke();}ctx.restore();}
             for(const pen of g.buildingSystem?.buildings||[])if(pen.type==='animal_pen'&&pen.farm&&cam.isVisible(pen.x,pen.y,90)){const q=cam.worldToScreen(pen.x,pen.y);ctx.save();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(`🐓 ${pen.farm.animals.length} · корм ${pen.farm.feed}`,q.x,q.y-47);ctx.restore();}
-            for(const b of g.buildingSystem?.buildings||[])if(['base_lantern','base_table'].includes(b.type)&&cam.isVisible(b.x,b.y,60)){const q=cam.worldToScreen(b.x,b.y);ctx.save();if(b.type==='base_lantern'){if(b.active){ctx.fillStyle='rgba(255,217,130,.16)';ctx.beginPath();ctx.arc(q.x,q.y,65,0,Math.PI*2);ctx.fill();}ctx.fillStyle=b.active?'#ffe19c':'#666';ctx.fillRect(q.x-5,q.y-12,10,17);}else{ctx.fillStyle='#9a7046';ctx.fillRect(q.x-20,q.y-11,40,22);ctx.strokeStyle='#593b29';ctx.strokeRect(q.x-20,q.y-11,40,22);}ctx.restore();}
+            for (const b of g.buildingSystem?.buildings || []) if (b.type === 'base_lantern' && b.active && cam.isVisible(b.x,b.y,60)) {
+                const q=cam.worldToScreen(b.x,b.y); ctx.save(); ctx.fillStyle='rgba(255,217,130,.16)';
+                ctx.beginPath(); ctx.arc(q.x,q.y,65,0,Math.PI*2); ctx.fill(); ctx.restore();
+            }
         }
     }
     const init=Game.prototype.init; Game.prototype.init=function(){init.call(this);this.frontier=new Frontier(this);};

@@ -289,7 +289,7 @@
                 ctx.save();
                 ctx.translate(sp.x, sp.y);
                 ctx.rotate(this.ship.angle);
-                if (!window.GameTextures?.drawSprite(ctx, 'custom-ship', -58, -49, 116, 98)) {
+                if (!(this.ship.style === 'caravel' && this.ship.sailColor === '#F8FAFC' && window.GameTextures?.drawSprite(ctx, 'custom-ship', -58, -49, 116, 98))) {
                 const hullColors = { caravel: '#78350F', frigate: '#475569', galleon: '#7F1D1D', yacht: '#E2E8F0' };
                 ctx.fillStyle = hullColors[this.ship.style] || '#78350F';
                 ctx.beginPath();

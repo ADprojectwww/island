@@ -1098,33 +1098,12 @@
                 ctx.restore();
             }
 
-            // 1) Будівлі: Генератор і Телескоп
-            if (bs) {
-                for (const b of bs.buildings) {
-                    if (!camera.isVisible(b.x, b.y, 50)) continue;
-                    const pos = camera.worldToScreen(b.x, b.y);
-                    if (b.type === 'fuel_generator') {
-                        ctx.save();
-                        ctx.fillStyle = '#334155';
-                        ctx.fillRect(pos.x - 18, pos.y - 16, 36, 32);
-                        ctx.fillStyle = b.active ? '#22C55E' : '#EF4444';
-                        ctx.beginPath(); ctx.arc(pos.x + 10, pos.y - 8, 4, 0, Math.PI * 2); ctx.fill();
-                        ctx.fillStyle = '#FACC15'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
-                        ctx.fillText('⚡', pos.x - 3, pos.y + 5);
-                        ctx.restore();
-                    } else if (b.type === 'telescope') {
-                        ctx.save();
-                        ctx.strokeStyle = '#78350F'; ctx.lineWidth = 3;
-                        ctx.beginPath();
-                        ctx.moveTo(pos.x - 10, pos.y + 14); ctx.lineTo(pos.x, pos.y - 4);
-                        ctx.lineTo(pos.x + 10, pos.y + 14); ctx.stroke();
-                        ctx.fillStyle = '#94A3B8';
-                        ctx.save(); ctx.translate(pos.x, pos.y - 6); ctx.rotate(-0.35);
-                        ctx.fillRect(-14, -4, 28, 8);
-                        ctx.fillStyle = '#38BDF8'; ctx.fillRect(11, -3, 4, 6);
-                        ctx.restore(); ctx.restore();
-                    }
-                }
+            // The base renderer draws the generator and telescope sprites.
+            if (bs) for (const b of bs.buildings) {
+                if (b.type !== 'fuel_generator' || !camera.isVisible(b.x, b.y, 50)) continue;
+                const pos = camera.worldToScreen(b.x, b.y);
+                ctx.save(); ctx.fillStyle = b.active ? '#22C55E' : '#EF4444';
+                ctx.beginPath(); ctx.arc(pos.x + 9, pos.y - 5, 2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
             }
 
             // 2) Лісові пожежі
@@ -1259,7 +1238,7 @@
             const season = this.getCurrentSeason();
             const icon = season === 'Зима' ? '❄️' : season === 'Весна' ? '🌸' : season === 'Літо' ? '☀️' : '🍂';
             ctx.fillStyle = this.bodyTemp < 35 ? '#38BDF8' : '#E2E8F0';
-            ctx.font = 'bold 12px sans-serif';
+            ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
             ctx.fillText(`${icon} ${season} | Тепло: ${Math.round(this.bodyTemp)}%`, 22, 187);
             ctx.restore();
         }
