@@ -969,7 +969,7 @@
                 const t = window.GameTextures?.time || 0;
                 const pulse = 1 + Math.sin(t * 3.8) * 0.12;
                 ctx.save();
-                const volcanoSprite = window.GameTextures?.drawSprite(ctx, 'volcano', pos.x - 88, pos.y - 105, 176, 150);
+                const volcanoSprite = (this.volcano.eruptingTimer > 0 && window.GameTextures?.drawAnimation(ctx, 'volcano-eruption', pos.x - 88, pos.y - 125, 176, 170, t * 5)) || window.GameTextures?.drawSprite(ctx, 'volcano', pos.x - 88, pos.y - 105, 176, 150);
                 if (!volcanoSprite) {
                 // Основа гори вулкану
                 ctx.fillStyle = '#292524';

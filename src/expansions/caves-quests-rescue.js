@@ -420,12 +420,14 @@
                 if (!camera.isVisible(c.x, c.y, 70)) continue;
                 const pos = camera.worldToScreen(c.x, c.y);
                 ctx.save();
+                if (!window.GameTextures?.drawSprite(ctx, 'cave-entrance', pos.x - 38, pos.y - 52, 76, 68)) {
                 ctx.fillStyle = '#292524';
                 ctx.beginPath(); ctx.arc(pos.x, pos.y, 24, Math.PI, 0); ctx.fill();
                 ctx.fillStyle = '#09090B';
                 ctx.beginPath(); ctx.arc(pos.x, pos.y + 2, 16, Math.PI, 0); ctx.fill();
                 ctx.fillStyle = c.color;
                 ctx.beginPath(); ctx.arc(pos.x - 18, pos.y - 4, 4, 0, Math.PI * 2); ctx.fill();
+                }
                 const near = p && Math.hypot(p.x - c.x, p.y - c.y) < 60;
                 ctx.fillStyle = '#F5F5F4'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
                 ctx.fillText(near ? `🕳️ [E] ${c.name}` : `🕳️ ${c.name}`, pos.x, pos.y - 28);
@@ -436,9 +438,11 @@
             if (this.pirateGiver && camera.isVisible(this.pirateGiver.x, this.pirateGiver.y, 60)) {
                 const pos = camera.worldToScreen(this.pirateGiver.x, this.pirateGiver.y);
                 ctx.save();
+                if (!window.GameTextures?.drawPirate(ctx, this.pirateGiver, pos.x, pos.y + 12, 44, 56)) {
                 ctx.fillStyle = '#7F1D1D'; ctx.fillRect(pos.x - 10, pos.y - 6, 20, 18);
                 ctx.fillStyle = '#FDE68A'; ctx.beginPath(); ctx.arc(pos.x, pos.y - 12, 8, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = '#0F172A'; ctx.fillRect(pos.x - 12, pos.y - 22, 24, 6);
+                }
                 ctx.fillStyle = '#FACC15'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
                 ctx.fillText('🏴‍☠️ [E] Завдання піратів', pos.x, pos.y - 28);
                 ctx.restore();
@@ -449,9 +453,12 @@
                 if (r.rescued || !camera.isVisible(r.x, r.y, 60)) continue;
                 const pos = camera.worldToScreen(r.x, r.y);
                 ctx.save();
+                const drawn = r.kind === 'pirate' ? window.GameTextures?.drawPirate(ctx, r, pos.x, pos.y + 12, 44, 56) : window.GameTextures?.drawPlayer(ctx, r, camera);
+                if (!drawn) {
                 ctx.fillStyle = r.kind === 'person' ? '#0284C7' : '#B91C1C';
                 ctx.fillRect(pos.x - 9, pos.y - 4, 18, 16);
                 ctx.fillStyle = '#FDE68A'; ctx.beginPath(); ctx.arc(pos.x, pos.y - 10, 7, 0, Math.PI * 2); ctx.fill();
+                }
                 ctx.fillStyle = '#FEF08A'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
                 ctx.fillText(`🆘 [E] Врятувати (${r.kind === 'person' ? 'Людина' : 'Пірат'})`, pos.x, pos.y - 22);
                 ctx.restore();
@@ -523,14 +530,14 @@
         Game.prototype.update = function (dt) {
             if (this.cavesQuestsRescue?.activeCave) return this.cavesQuestsRescue.update(dt);
             origUpdate.call(this, dt);
-            if (this.cavesQuestsRescue) this.cavesQuestsRescue.update(dt);
+            if (this.cavesQuestsRescue && !this.secretLabPlane?.inLab && !this.spaceAcc?.inSpace) this.cavesQuestsRescue.update(dt);
         };
 
         const origRender = Game.prototype.render;
         Game.prototype.render = function () {
             if (this.cavesQuestsRescue?.activeCave) return this.cavesQuestsRescue.render(this.ctx, this.camera);
             origRender.call(this);
-            if (this.cavesQuestsRescue && this.camera) {
+            if (this.cavesQuestsRescue && this.camera && !this.secretLabPlane?.inLab && !this.spaceAcc?.inSpace) {
                 this.cavesQuestsRescue.render(this.ctx, this.camera);
             }
         };

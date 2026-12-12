@@ -15,13 +15,13 @@
         image.onerror = () => { console.warn(`Texture atlas unavailable: ${name}`); resolve(false); };
         image.src = `assets/textures/${name}-atlas.png`;
     }));
-    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple', 'volcano', 'waterfall'].map(name => new Promise(resolve => {
+    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple', 'volcano', 'waterfall', 'player-boat', 'custom-ship', 'cave-entrance'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { sprites[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Sprite unavailable: ${name}`); resolve(false); };
         image.src = `assets/sprites/${name}.png`;
     }));
-    const animationReady = ['buggy', 'ghost', 'zombie', 'portal', 'pirate'].map(name => new Promise(resolve => {
+    const animationReady = ['buggy', 'ghost', 'zombie', 'portal', 'pirate', 'volcano-eruption', 'deer', 'wolf', 'bear', 'monkey'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { animationSheets[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Animation sheet unavailable: ${name}`); resolve(false); };
@@ -353,7 +353,8 @@
             ctx.scale(1 - breath * 0.3, 1 + breath);
             const cellX = spec[4] ? spec[1] % columns : frame;
             const cellY = spec[4] ? Math.floor(spec[1] / columns) : spec[1];
-            ctx.drawImage(image, cellX * sw + 1, cellY * sh + 1, sw - 2, sh - 2, -w / 2, -h, w, h);
+            const animated = spec[4] && this.drawAnimation(ctx, animal.species, -w / 2, -h, w, h, moving ? frame : 0);
+            if (!animated) ctx.drawImage(image, cellX * sw + 1, cellY * sh + 1, sw - 2, sh - 2, -w / 2, -h, w, h);
             ctx.restore();
             if (sleep) {
                 ctx.save(); ctx.fillStyle = '#f5f1d5'; ctx.font = '11px sans-serif';

@@ -32,7 +32,11 @@
     const LAB_LIMITS = { left: 130, right: 570, top: 130, bottom: 430 };
     const LAB_EXIT = { x: 180, y: 380 };
     const LAB_SYNTH = { x: 350, y: 200 };
-    const LAB_ARCHIVE = { x: 510, y: 270 };
+    const LAB_DOOR = { x: 510, y: 270 };
+    const LAB_ARCHIVE = { x: 420, y: 200 };
+    const LAB_BACK = { x: 180, y: 270 };
+    const labMap = new Image();
+    labMap.src = 'assets/maps/secret-lab.png';
 
     class SecretLabAndPlaneSystem {
         constructor(game) {
@@ -42,6 +46,7 @@
             // 8) Таємна лабораторія
             this.labHatch = this._findDrySpot(44 * ts, 72 * ts);
             this.inLab = false;
+            this.labRoom = 'synthesis';
             this.labReturn = null;
             this.archiveLooted = false;
 
@@ -171,6 +176,7 @@
             if (!p || p.inBoat || this.inLab) return;
             this.labReturn = { x: p.x, y: p.y };
             this.inLab = true;
+            this.labRoom = 'synthesis';
             p.x = LAB_EXIT.x + 30;
             p.y = LAB_EXIT.y - 30;
             this.game.camera.x = p.x;
@@ -193,25 +199,36 @@
 
         interactInLab() {
             const p = this.game.player;
+            if (this.labRoom === 'archive') {
+                if (Math.hypot(p.x - LAB_BACK.x, p.y - LAB_BACK.y) < 60) {
+                    this.labRoom = 'synthesis'; p.x = LAB_DOOR.x - 65; p.y = LAB_DOOR.y;
+                    this.game.camera.x = p.x; this.game.camera.y = p.y;
+                    return true;
+                }
+                if (Math.hypot(p.x - LAB_ARCHIVE.x, p.y - LAB_ARCHIVE.y) < 65) {
+                    if (!this.archiveLooted) {
+                        this.archiveLooted = true;
+                        for (const [id, count] of [['plane_repair_kit', 1], ['electronics', 4], ['nano_medkit', 1]]) {
+                            const added = p.inventory?.addItem(id, count) || 0;
+                            if (added < count) this.game.world.addDroppedItem(id, count - added, this.labReturn.x, this.labReturn.y);
+                        }
+                        p.addXP?.(60);
+                        this.game.showNotification('💾 Архів досліджено! Здобуто ремкомплект, електроніку та аптечку.', 'success');
+                    } else this.game.showNotification('💾 Архів: Проєкт «Аномалія».', 'info');
+                    return true;
+                }
+                return false;
+            }
             if (Math.hypot(p.x - LAB_EXIT.x, p.y - LAB_EXIT.y) < 60) {
-                this.exitLab();
-                return true;
+                this.exitLab(); return true;
             }
             if (Math.hypot(p.x - LAB_SYNTH.x, p.y - LAB_SYNTH.y) < 65) {
-                this.openLabModal();
-                return true;
+                this.openLabModal(); return true;
             }
-            if (Math.hypot(p.x - LAB_ARCHIVE.x, p.y - LAB_ARCHIVE.y) < 65) {
-                if (!this.archiveLooted) {
-                    this.archiveLooted = true;
-                    p.inventory?.addItem('plane_repair_kit', 1);
-                    p.inventory?.addItem('electronics', 4);
-                    p.inventory?.addItem('nano_medkit', 1);
-                    p.addXP?.(60);
-                    this.game.showNotification('💾 Зламано таємний архів! Отримано Авіа-ремкомплект, електроніку та Нано-аптечку!', 'success');
-                } else {
-                    this.game.showNotification('💾 Архів: "Проєкт Аномалія: точка евакуації — відновити борт №404."', 'info');
-                }
+            if (Math.hypot(p.x - LAB_DOOR.x, p.y - LAB_DOOR.y) < 65) {
+                this.labRoom = 'archive'; p.x = LAB_BACK.x + 65; p.y = LAB_BACK.y;
+                this.game.camera.x = p.x; this.game.camera.y = p.y;
+                this.game.showNotification('💾 Ви увійшли до архівного відділу.', 'info');
                 return true;
             }
             return false;
@@ -248,31 +265,27 @@
 
                 const tl = camera.worldToScreen(LAB_LIMITS.left - 30, LAB_LIMITS.top - 30);
                 const br = camera.worldToScreen(LAB_LIMITS.right + 30, LAB_LIMITS.bottom + 30);
-                ctx.fillStyle = '#1E293B';
-                ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-                ctx.strokeStyle = '#10B981';
-                ctx.lineWidth = 3;
-                ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-
-                // Станція синтезу
-                const sPos = camera.worldToScreen(LAB_SYNTH.x, LAB_SYNTH.y);
-                ctx.fillStyle = '#065F46'; ctx.fillRect(sPos.x - 28, sPos.y - 18, 56, 36);
-                ctx.fillStyle = '#34D399'; ctx.fillRect(sPos.x - 18, sPos.y - 10, 36, 16);
-                ctx.fillStyle = '#A7F3D0'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-                ctx.fillText('🧪 [E] Синтез-станція', sPos.x, sPos.y - 24);
-
-                // Таємний архів
-                const aPos = camera.worldToScreen(LAB_ARCHIVE.x, LAB_ARCHIVE.y);
-                ctx.fillStyle = '#1E3A8A'; ctx.fillRect(aPos.x - 22, aPos.y - 18, 44, 36);
-                ctx.fillStyle = '#38BDF8'; ctx.fillRect(aPos.x - 14, aPos.y - 10, 28, 12);
-                ctx.fillStyle = '#BAE6FD';
-                ctx.fillText('💾 [E] Таємний архів', aPos.x, aPos.y - 24);
-
-                // Вихід
-                const ePos = camera.worldToScreen(LAB_EXIT.x, LAB_EXIT.y);
-                ctx.fillStyle = '#78350F'; ctx.fillRect(ePos.x - 16, ePos.y - 16, 32, 32);
-                ctx.fillStyle = '#FDE047';
-                ctx.fillText('🪜 [E] На острів', ePos.x, ePos.y - 22);
+                if (labMap.complete && labMap.naturalWidth) {
+                    ctx.drawImage(labMap, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                } else {
+                    ctx.fillStyle = '#1E293B'; ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                }
+                ctx.strokeStyle = this.labRoom === 'archive' ? '#38BDF8' : '#10B981';
+                ctx.lineWidth = 3; ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+                ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+                const marker = (location, color, label) => {
+                    const pos = camera.worldToScreen(location.x, location.y);
+                    ctx.fillStyle = color; ctx.fillRect(pos.x - 16, pos.y - 10, 32, 20);
+                    ctx.fillStyle = '#fff'; ctx.fillText(label, pos.x, pos.y - 16);
+                };
+                if (this.labRoom === 'synthesis') {
+                    marker(LAB_SYNTH, '#065F46', '[E] Синтез-станція');
+                    marker(LAB_DOOR, '#1E3A8A', '[E] До архіву');
+                    marker(LAB_EXIT, '#78350F', '[E] На острів');
+                } else {
+                    marker(LAB_ARCHIVE, '#1E3A8A', this.archiveLooted ? 'Архів досліджено' : '[E] Таємний архів');
+                    marker(LAB_BACK, '#065F46', '[E] До синтез-станції');
+                }
 
                 this.game.player.draw(ctx, camera);
                 return;
@@ -498,6 +511,10 @@
                     repairedSiteId: s.repairedSiteId,
                     planeRepair: s.planeRepair
                 };
+            }
+            if (this.secretLabPlane?.inLab && this.secretLabPlane.labReturn) {
+                data.player.x = this.secretLabPlane.labReturn.x;
+                data.player.y = this.secretLabPlane.labReturn.y;
             }
             return data;
         };

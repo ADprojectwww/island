@@ -289,6 +289,7 @@
                 ctx.save();
                 ctx.translate(sp.x, sp.y);
                 ctx.rotate(this.ship.angle);
+                if (!window.GameTextures?.drawSprite(ctx, 'custom-ship', -58, -49, 116, 98)) {
                 const hullColors = { caravel: '#78350F', frigate: '#475569', galleon: '#7F1D1D', yacht: '#E2E8F0' };
                 ctx.fillStyle = hullColors[this.ship.style] || '#78350F';
                 ctx.beginPath();
@@ -303,6 +304,7 @@
                 // Вітрило
                 ctx.fillStyle = this.ship.sailColor || '#F8FAFC';
                 ctx.beginPath(); ctx.ellipse(4, 0, 7, 20, 0, 0, Math.PI * 2); ctx.fill();
+                }
                 // Гармата
                 if (this.ship.modules.cannon) {
                     ctx.fillStyle = '#1E293B'; ctx.fillRect(20, -3, 18, 6);

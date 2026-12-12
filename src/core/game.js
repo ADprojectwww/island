@@ -1931,6 +1931,11 @@ class Game {
         this.ctx.rotate(this.boat.heading || 0);
         this.ctx.fillStyle = 'rgba(0,0,0,0.25)';
         this.ctx.beginPath(); this.ctx.ellipse(1, 14, 27, 7, 0, 0, Math.PI * 2); this.ctx.fill();
+        this.ctx.save();
+        this.ctx.rotate(Math.PI / 2);
+        const boatSprite = window.GameTextures?.drawSprite(this.ctx, 'player-boat', -32, -43, 64, 86);
+        this.ctx.restore();
+        if (!boatSprite) {
         this.ctx.fillStyle = '#754022';
         this.ctx.beginPath(); this.ctx.moveTo(-30, 0); this.ctx.lineTo(-20, 12); this.ctx.lineTo(20, 12); this.ctx.lineTo(31, 0); this.ctx.lineTo(20, -7); this.ctx.lineTo(-20, -7); this.ctx.closePath(); this.ctx.fill();
         this.ctx.strokeStyle = '#3F2315'; this.ctx.lineWidth = 2; this.ctx.stroke();
@@ -1938,6 +1943,7 @@ class Game {
         this.ctx.fillStyle = '#F7E7C6';
         this.ctx.beginPath(); this.ctx.moveTo(-2, -34); this.ctx.quadraticCurveTo(11 + Math.sin((window.GameTextures?.time || 0) * 2.7) * 2, -27, 20, -16); this.ctx.quadraticCurveTo(7, -7, -2, -5); this.ctx.closePath(); this.ctx.fill();
         this.ctx.strokeStyle = '#D1B98B'; this.ctx.stroke();
+        }
         if (this.player && this.player.inBoat && !window.GameTextures?.drawPassenger(this.ctx, -11, -7)) {
             this.ctx.fillStyle = '#1565C0'; this.ctx.fillRect(-15, -8, 8, 11);
             this.ctx.fillStyle = '#FFB74D'; this.ctx.beginPath(); this.ctx.arc(-11, -12, 4, 0, Math.PI * 2); this.ctx.fill();

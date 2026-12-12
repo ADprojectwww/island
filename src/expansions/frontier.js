@@ -262,7 +262,7 @@
             for (const site of this.sites) if (cam.isVisible(site.x, site.y, 130)) {
                 const q = cam.worldToScreen(site.x, site.y);
                 ctx.save();
-                const volcano = site.id === 'volcano' && window.GameTextures?.drawSprite(ctx, 'volcano', q.x - 88, q.y - 105, 176, 150);
+                const volcano = site.id === 'volcano' && ((g.megaSystem?.volcanoErupting && window.GameTextures?.drawAnimation(ctx, 'volcano-eruption', q.x - 88, q.y - 125, 176, 170, t * 5)) || window.GameTextures?.drawSprite(ctx, 'volcano', q.x - 88, q.y - 105, 176, 150));
                 if (volcano) {
                     for (let i = 0; i < 4; i++) {
                         const rise = (t * 0.3 + i / 4) % 1;
