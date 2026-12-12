@@ -59,8 +59,8 @@ window.Animal = class Animal {
         this.direction = 0; // 0: down, 1: left, 2: right, 3: up
         this.animFrame = 0;
         this.animTimer = 0;
-        this.width = 24;
-        this.height = 24;
+        this.width = species === 'bear' ? 32 : 24;
+        this.height = species === 'bear' ? 32 : 24;
     }
 
     setState(newState) {
@@ -146,8 +146,6 @@ window.Animal = class Animal {
                 return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
             }
             return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
-        }
-            return { message: "Кабан виглядає агресивним!", action: null };
         } else if (this.species === 'chicken') {
             if (playerInventory && playerInventory.hasItem('berry_seeds', 1)) {
                 playerInventory.removeItem('berry_seeds', 1);
@@ -231,26 +229,6 @@ window.Animal = class Animal {
                 this.targetY = this.y + Math.sin(angle) * 200;
             }
         } else if (this.species === 'boar') {
-            return { message: "Дикий кабан сердито рохкає!", action: null };
-        } else if (this.species === 'deer') {
-            return { message: "Олень насторожено прислухається.", action: null };
-        } else if (this.species === 'wolf') {
-            return { message: "Вовк хижо скалить ікла!", action: null };
-        } else if (this.species === 'bear') {
-            return { message: "Ведмідь грізно реве!", action: null };
-        } else if (this.species === 'monkey') {
-            if (playerInventory && (playerInventory.hasItem('berry', 1) || playerInventory.hasItem('coconut', 1))) {
-                const gift = playerInventory.hasItem('coconut', 1) ? 'coconut' : 'berry';
-                playerInventory.removeItem(gift, 1);
-                this.trust = Math.min(100, this.trust + 40);
-                if (Math.random() < 0.65) {
-                    playerInventory.addItem('gold_coin', 1);
-                    return { message: "🐒 Мавпа зраділа частуванню та подарувала вам золоту монету!", action: 'feed' };
-                }
-                return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
-            }
-            return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
-        }
             if (distToPlayer < this.detectionRadius) {
                 this.setState('attack');
                 this.targetX = playerX;
@@ -404,26 +382,6 @@ window.Animal = class Animal {
         } else if (this.species === 'parrot') {
             this.drawParrot(ctx);
         } else if (this.species === 'boar') {
-            return { message: "Дикий кабан сердито рохкає!", action: null };
-        } else if (this.species === 'deer') {
-            return { message: "Олень насторожено прислухається.", action: null };
-        } else if (this.species === 'wolf') {
-            return { message: "Вовк хижо скалить ікла!", action: null };
-        } else if (this.species === 'bear') {
-            return { message: "Ведмідь грізно реве!", action: null };
-        } else if (this.species === 'monkey') {
-            if (playerInventory && (playerInventory.hasItem('berry', 1) || playerInventory.hasItem('coconut', 1))) {
-                const gift = playerInventory.hasItem('coconut', 1) ? 'coconut' : 'berry';
-                playerInventory.removeItem(gift, 1);
-                this.trust = Math.min(100, this.trust + 40);
-                if (Math.random() < 0.65) {
-                    playerInventory.addItem('gold_coin', 1);
-                    return { message: "🐒 Мавпа зраділа частуванню та подарувала вам золоту монету!", action: 'feed' };
-                }
-                return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
-            }
-            return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
-        }
             this.drawBoar(ctx);
         } else if (this.species === 'wild_dog') {
             this.drawDog(ctx, this.colorIndex, false);

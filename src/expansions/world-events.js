@@ -966,8 +966,11 @@
             // 0) Вулкан
             if (this.volcano && camera.isVisible(this.volcano.x, this.volcano.y, 120)) {
                 const pos = camera.worldToScreen(this.volcano.x, this.volcano.y);
-                const pulse = 1 + Math.sin(performance.now() / 260) * 0.12;
+                const t = window.GameTextures?.time || 0;
+                const pulse = 1 + Math.sin(t * 3.8) * 0.12;
                 ctx.save();
+                const volcanoSprite = window.GameTextures?.drawSprite(ctx, 'volcano', pos.x - 88, pos.y - 105, 176, 150);
+                if (!volcanoSprite) {
                 // Основа гори вулкану
                 ctx.fillStyle = '#292524';
                 ctx.beginPath();
@@ -999,11 +1002,22 @@
                 ctx.fillStyle = '#FDE047';
                 ctx.beginPath(); ctx.ellipse(pos.x, pos.y - 26, 9 * pulse, 3.5 * pulse, 0, 0, Math.PI * 2); ctx.fill();
 
+                }
+                if (volcanoSprite) {
+                    // Glowing embers and smoke are tied to the simulation clock.
+                    for (let i = 0; i < 5; i++) {
+                        const rise = (t * (this.volcano.eruptingTimer > 0 ? 0.75 : 0.3) + i / 5) % 1;
+                        ctx.globalAlpha = (1 - rise) * 0.7;
+                        ctx.fillStyle = i % 2 ? '#ffb34d' : '#aab4b8';
+                        ctx.beginPath(); ctx.arc(pos.x + Math.sin(t * 2 + i * 3) * (5 + rise * 8), pos.y - 81 - rise * 32, 2 + rise * 3, 0, Math.PI * 2); ctx.fill();
+                    }
+                    ctx.globalAlpha = 1;
+                }
                 ctx.fillStyle = '#FED7AA';
                 ctx.font = 'bold 12px sans-serif';
                 ctx.textAlign = 'center';
                 const nearVolc = this.game.player && Math.hypot(this.game.player.x - this.volcano.x, this.game.player.y - this.volcano.y) < 95;
-                ctx.fillText(nearVolc ? '🌋 [E] Добути сірку й обсидіан' : '🌋 Вулкан', pos.x, pos.y - 44);
+                ctx.fillText(nearVolc ? '🌋 [E] Добути сірку й обсидіан' : '🌋 Вулкан', pos.x, pos.y - (volcanoSprite ? 110 : 44));
                 ctx.restore();
             }
 
@@ -1032,8 +1046,11 @@
             // 0.7) Водоспад
             if (this.waterfall && camera.isVisible(this.waterfall.x, this.waterfall.y, 110)) {
                 const pos = camera.worldToScreen(this.waterfall.x, this.waterfall.y);
-                const flow = (performance.now() / 180) % 24;
+                const t = window.GameTextures?.time || 0;
+                const flow = (t * 35) % 38;
                 ctx.save();
+                const waterfallSprite = window.GameTextures?.drawSprite(ctx, 'waterfall', pos.x - 75, pos.y - 100, 150, 145);
+                if (!waterfallSprite) {
                 // Скеля зверху
                 ctx.fillStyle = '#475569';
                 ctx.beginPath();
@@ -1058,13 +1075,26 @@
                 // Піна біля підніжжя
                 ctx.fillStyle = '#F0F9FF';
                 ctx.beginPath();
-                ctx.ellipse(pos.x, pos.y + 20, 20 + Math.sin(performance.now() / 160) * 3, 6, 0, 0, Math.PI * 2);
+                ctx.ellipse(pos.x, pos.y + 20, 20 + Math.sin(t * 6.25) * 3, 6, 0, 0, Math.PI * 2);
                 ctx.fill();
+                } else {
+                    // Falling highlights and ripples animate over the sprite.
+                    ctx.strokeStyle = 'rgba(225, 250, 255, 0.75)';
+                    ctx.lineWidth = 2;
+                    for (let i = 0; i < 4; i++) {
+                        const fall = (t * 30 + i * 12) % 48;
+                        ctx.beginPath(); ctx.moveTo(pos.x - 9 + i * 6, pos.y - 59 + fall);
+                        ctx.lineTo(pos.x - 10 + i * 6, pos.y - 52 + fall); ctx.stroke();
+                    }
+                    ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 4);
+                    ctx.beginPath(); ctx.ellipse(pos.x, pos.y + 16, 15 + Math.sin(t * 3) * 3, 4, 0, 0, Math.PI * 2); ctx.stroke();
+                    ctx.globalAlpha = 1;
+                }
                 const nearWf = this.game.player && Math.hypot(this.game.player.x - this.waterfall.x, this.game.player.y - this.waterfall.y) < 80;
                 ctx.fillStyle = '#BAE6FD';
                 ctx.font = 'bold 12px sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(nearWf ? '💧 [E] Напитися / Набрати води' : '💧 Водоспад', pos.x, pos.y - 46);
+                ctx.fillText(nearWf ? '💧 [E] Напитися / Набрати води' : '💧 Водоспад', pos.x, pos.y - (waterfallSprite ? 105 : 46));
                 ctx.restore();
             }
 

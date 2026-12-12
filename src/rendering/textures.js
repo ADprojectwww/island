@@ -8,19 +8,20 @@
     const animationSheets = {};
     const resourceCells = { tree:0, palm:1, coconut_palm:1, rock_node:2, bush:3, berry_bush:4, mushroom_spot:5, branch_pile:6, fiber_plant:7, stump:8 };
     const buildingCells = { campfire:0, shelter:1, wooden_house:2, chest:3, workbench:4, rain_collector:5, dog_house:6, garden:7, solar_panel:8 };
-    const atlasReady = ['terrain', 'resources', 'buildings', 'animals-wild', 'animals-farm', 'player', 'aircraft'].map(name => new Promise(resolve => {
+    const expansionBuildingCells = { blast_furnace:0, fuel_generator:1, telescope:2, kingdom_throne:3, leaf_bed:4, tar_barrel:5, bunker_hatch:6, base_table:7, base_lantern:8 };
+    const atlasReady = ['terrain', 'resources', 'buildings', 'expansion-buildings', 'animals-wild', 'animals-farm', 'animals-extra', 'player', 'aircraft'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { atlases[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Texture atlas unavailable: ${name}`); resolve(false); };
         image.src = `assets/textures/${name}-atlas.png`;
     }));
-    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple'].map(name => new Promise(resolve => {
+    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple', 'volcano', 'waterfall'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { sprites[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Sprite unavailable: ${name}`); resolve(false); };
         image.src = `assets/sprites/${name}.png`;
     }));
-    const animationReady = ['buggy', 'ghost', 'zombie', 'portal'].map(name => new Promise(resolve => {
+    const animationReady = ['buggy', 'ghost', 'zombie', 'portal', 'pirate'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { animationSheets[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Animation sheet unavailable: ${name}`); resolve(false); };
@@ -32,7 +33,8 @@
     let animalMotion = new WeakMap();
     let playerMotion = new WeakMap();
     let planeFlights = new WeakMap();
-    const animalRows = { rabbit:['animals-wild',0,36,36], turtle:['animals-wild',1,36,30], parrot:['animals-wild',2,46,46], boar:['animals-wild',3,54,44], wild_dog:['animals-farm',0,50,43], companion:['animals-farm',1,50,43], chicken:['animals-farm',2,33,36], goat:['animals-farm',3,48,44] };
+    let pirateMotion = new WeakMap();
+    const animalRows = { rabbit:['animals-wild',0,36,36], turtle:['animals-wild',1,36,30], parrot:['animals-wild',2,46,46], boar:['animals-wild',3,54,44], wild_dog:['animals-farm',0,50,43], companion:['animals-farm',1,50,43], chicken:['animals-farm',2,33,36], goat:['animals-farm',3,48,44], deer:['animals-extra',0,56,54,2], wolf:['animals-extra',1,54,48,2], bear:['animals-extra',2,68,62,2], monkey:['animals-extra',3,48,48,2] };
     const phaseAt = (x, y) => x * 0.037 + y * 0.051;
     function windAt(x, y) {
         const weather = window.game?.weatherSystem;
@@ -189,7 +191,33 @@
 
     function building(c, id, movingParts = false) {
         const wood = '#a97b4d', metal = '#7f9896';
-        if (/house|shelter/.test(id)) {
+        if (id === 'wood_floor' || id === 'stone_floor') {
+            rect(c, 1, 2, 30, 28, id === 'wood_floor' ? '#a97b4d' : '#89928b');
+            for (let y = 8; y < 30; y += 7) line(c, `M2 ${y}h28`, id === 'wood_floor' ? '#765134' : '#59655f', 1.5);
+            if (id === 'stone_floor') line(c, 'M11 2v6M22 8v7M9 15v7M21 22v8', '#59655f', 1.5);
+        } else if (id === 'stick_wall' || id === 'stone_wall' || id === 'stick_door' || id === 'stone_door') {
+            const stone = id.startsWith('stone');
+            rect(c, 3, 3, 26, 26, stone ? '#89928b' : wood);
+            if (stone) line(c, 'M3 11h26M3 19h26M11 3v8M21 11v8M12 19v10', '#59655f', 2);
+            else for (let x = 7; x < 28; x += 6) line(c, `M${x} 4v24`, '#694a31', 2);
+            if (id.endsWith('door')) { line(c, 'M5 5h22v23H5Z', '#453a2d', 2); rect(c, 21, 16, 3, 3, '#f4d786'); }
+        } else if (id === 'thatched_roof') {
+            shape(c, 'M2 12L16 2L30 12L27 29H5Z', '#b99555');
+            for (let x = 6; x < 28; x += 5) line(c, `M${x} 12l-2 14`, '#e2c685', 1);
+        } else if (id === 'alarm_system' || id === 'tripwire_alarm') {
+            rect(c, 7, 7, 18, 22, '#667a78'); shape(c, 'M8 9Q8 1 16 1Q24 1 24 9Z', '#d75b45');
+            line(c, 'M11 17h10M11 21h10', '#d9e1ca', 2);
+        } else if (id === 'lightning_rod') {
+            line(c, 'M16 29V5M6 29h20M10 7l6 5 6 -5', metal, 3);
+            line(c, 'M18 1l-6 9h5l-3 7', '#f2d765', 2);
+        } else if (id === 'cooking_pot') {
+            shape(c, 'M5 12h22l-3 16H8Z', '#596764'); line(c, 'M4 12h24M10 11Q16 2 22 11', '#c2cbc1', 2);
+        } else if (id === 'log_trap') {
+            shape(c, 'M3 12h26v12H3Z', wood); line(c, 'M7 13v10M13 13v10M19 13v10M25 13v10', '#684b35', 2);
+        } else if (id === 'watchtower') {
+            line(c, 'M8 29L11 11M24 29L21 11M8 24h16M10 17h12', wood, 3);
+            shape(c, 'M5 11h22V6H5Z', '#a97b4d'); shape(c, 'M3 6L16 1L29 6Z', '#6d7852');
+        } else if (/house|shelter/.test(id)) {
             shape(c, 'M5 14h22v15H5Z', wood); shape(c, 'M2 15L16 2L30 15Z', '#6d7852');
             rect(c, 13, 19, 7, 10, '#3b4336'); line(c, 'M7 17h5M7 22h5M22 17h3', '#e0c087');
         } else if (/fence|gate|pen|bridge|dock|workbench/.test(id)) {
@@ -263,7 +291,29 @@
             return true;
         },
         advance(dt) { if (Number.isFinite(dt) && dt > 0) animationTime += Math.min(dt, 0.1); },
-        resetAnimation() { animationTime = 0; animalMotion = new WeakMap(); playerMotion = new WeakMap(); planeFlights = new WeakMap(); },
+        resetAnimation() { animationTime = 0; animalMotion = new WeakMap(); playerMotion = new WeakMap(); planeFlights = new WeakMap(); pirateMotion = new WeakMap(); },
+        drawPirate(ctx, pirate, x, y, width = 50, height = 64) {
+            let motion = pirateMotion.get(pirate);
+            if (!motion) {
+                motion = { x: pirate.x, y: pirate.y, phase: 0, facing: 1 };
+                pirateMotion.set(pirate, motion);
+            }
+            const dx = pirate.x - motion.x, dy = pirate.y - motion.y;
+            const distance = Math.hypot(dx, dy);
+            const moving = distance > 0.01 && distance < 100;
+            if (moving) {
+                motion.phase += distance / 28 * 4;
+                if (Math.abs(dx) > 0.01) motion.facing = dx < 0 ? -1 : 1;
+            }
+            motion.x = pirate.x; motion.y = pirate.y;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(motion.facing, 1);
+            const drawn = this.drawAnimation(ctx, 'pirate', -width / 2, -height, width, height, moving ? motion.phase : 0)
+                || this.drawSprite(ctx, 'pirate', -width / 2, -height, width, height);
+            ctx.restore();
+            return drawn;
+        },
         observeAnimal(animal) {
             let motion = animalMotion.get(animal);
             if (!motion) { motion = { x:animal.x, y:animal.y, phase:0, moving:false, facing:animal.direction === 1 ? -1 : 1 }; animalMotion.set(animal, motion); }
@@ -279,7 +329,7 @@
         drawAnimal(ctx, animal, camera, companion = false) {
             const spec = animalRows[companion ? 'companion' : animal.species];
             if (!spec || !atlases[spec[0]] || !atlases[spec[0]].complete || !atlases[spec[0]].naturalWidth) return false;
-            const image = atlases[spec[0]], sw = image.naturalWidth / 4, sh = image.naturalHeight / 4;
+            const image = atlases[spec[0]], columns = spec[4] || 4, sw = image.naturalWidth / columns, sh = image.naturalHeight / columns;
             const motion = animalMotion.get(animal);
             const moving = motion?.moving || false;
             const phase = motion?.phase || 0;
@@ -301,7 +351,9 @@
             if (sleep) ctx.scale(1.06, 0.83);
             if (eating) ctx.rotate(Math.sin(t * 5 + seed) * 0.07 + 0.08);
             ctx.scale(1 - breath * 0.3, 1 + breath);
-            ctx.drawImage(image, frame * sw + 1, spec[1] * sh + 1, sw - 2, sh - 2, -w / 2, -h, w, h);
+            const cellX = spec[4] ? spec[1] % columns : frame;
+            const cellY = spec[4] ? Math.floor(spec[1] / columns) : spec[1];
+            ctx.drawImage(image, cellX * sw + 1, cellY * sh + 1, sw - 2, sh - 2, -w / 2, -h, w, h);
             ctx.restore();
             if (sleep) {
                 ctx.save(); ctx.fillStyle = '#f5f1d5'; ctx.font = '11px sans-serif';
@@ -532,7 +584,7 @@
         drawItem(ctx, id, x, y, size) {
             const item = window.ITEM_DB[id];
             if (!item) return false;
-            if (item.placeable && atlasSprite(ctx, 'buildings', buildingCells[item.placeable], x, y, size, size)) return true;
+            if (item.placeable && (atlasSprite(ctx, 'expansion-buildings', expansionBuildingCells[item.placeable], x, y, size, size) || atlasSprite(ctx, 'buildings', buildingCells[item.placeable], x, y, size, size))) return true;
             const resourceItemCells = { mushroom:5, berry:4, palm_seed:1, fiber:7, branch:6 };
             if (atlasSprite(ctx, 'resources', resourceItemCells[id], x, y, size, size)) return true;
             if (!art[id] && !item.placeable) return false;
@@ -555,7 +607,7 @@
             } else {
                 const flexible = id === 'shelter' || id === 'garden';
                 if (flexible && atlases.buildings && atlases.buildings.complete && atlases.buildings.naturalWidth) drawWindSprite(ctx, 'buildings', buildingCells[id], x, y + h / 2, w, h, windAt(state.x ?? x, state.y ?? y) * 0.7);
-                else if (!atlasSprite(ctx, 'buildings', buildingCells[id], x - w / 2, y - h / 2, w, h)) {
+                else if (!atlasSprite(ctx, 'expansion-buildings', expansionBuildingCells[id], x - w / 2, y - h / 2, w, h) && !atlasSprite(ctx, 'buildings', buildingCells[id], x - w / 2, y - h / 2, w, h)) {
                     const image = sprite('world-building:' + id, c => building(c, id, true));
                     ctx.drawImage(image, x - w / 2, y - h / 2, w, h);
                 }

@@ -525,7 +525,17 @@ class World {
             { x: 22, y: 95, radius: 9, roughness: 0.22 },
             { x: 12, y: 65, radius: 6, roughness: 0.24 },
             { x: 78, y: 108, radius: 7, roughness: 0.22 },
-            { x: 108, y: 60, radius: 5, roughness: 0.25 }
+            { x: 108, y: 60, radius: 5, roughness: 0.25 },
+            // New islands lie outside the original 120 × 120 area so existing
+            // saves keep their coastline, buildings, and points of interest.
+            { x: 147, y: 24, radius: 15, roughness: 0.19 },
+            { x: 155, y: 67, radius: 18, roughness: 0.18 },
+            { x: 148, y: 112, radius: 15, roughness: 0.20 },
+            { x: 158, y: 157, radius: 17, roughness: 0.18 },
+            { x: 108, y: 150, radius: 16, roughness: 0.20 },
+            { x: 58, y: 152, radius: 19, roughness: 0.17 },
+            { x: 19, y: 150, radius: 13, roughness: 0.22 },
+            { x: 128, y: 176, radius: 7, roughness: 0.22 }
         ];
 
         for (let y = 0; y < this.height; y++) {
@@ -890,13 +900,32 @@ class World {
         };
     }
     static deserialize(data, width, height, tileSize) {
-        let w = new World(width, height, tileSize);
-        w.tiles = data.tiles;
-        w.resources = data.resources;
-        w.droppedItems = data.droppedItems;
-        w.nextResourceId = data.nextResourceId;
-        w.nextDroppedId = data.nextDroppedId;
-        w.noise = new ValueNoise(data.seed || 0.5);
+        const oldHeight = data.tiles.length;
+        const oldWidth = data.tiles[0]?.length || 0;
+        let w = new World(Math.max(width, oldWidth), Math.max(height, oldHeight), tileSize);
+        w.noise = new ValueNoise(data.seed ?? 0.5);
+        if (oldWidth < w.width || oldHeight < w.height) {
+            // Generate only the newly accessible area; preserve all old tiles
+            // and objects exactly where the player left them.
+            w.generate();
+            const newResources = w.resources.filter(r =>
+                Math.floor(r.x / tileSize) >= oldWidth || Math.floor(r.y / tileSize) >= oldHeight);
+            for (let y = 0; y < oldHeight; y++) {
+                for (let x = 0; x < data.tiles[y].length; x++) w.tiles[y][x] = data.tiles[y][x];
+            }
+            w.resources = data.resources || [];
+            w.nextResourceId = data.nextResourceId ?? 0;
+            for (const resource of newResources) {
+                resource.id = 'res_' + w.nextResourceId++;
+                w.resources.push(resource);
+            }
+        } else {
+            w.tiles = data.tiles;
+            w.resources = data.resources || [];
+            w.nextResourceId = data.nextResourceId ?? 0;
+        }
+        w.droppedItems = data.droppedItems || [];
+        w.nextDroppedId = data.nextDroppedId ?? 0;
         return w;
     }
 }
@@ -988,7 +1017,7 @@ class PirateManager {
             const pos = camera.worldToScreen(pirate.x, pirate.y);
             ctx.save();
             ctx.translate(pos.x, pos.y);
-            ctx.rotate(pirate.heading);
+            ctx.rotate(pirate.heading + Math.sin((window.GameTextures?.time || 0) * 2 + pirate.x * 0.01) * 0.035);
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
             ctx.beginPath(); ctx.ellipse(2, 12, 27, 7, 0, 0, Math.PI * 2); ctx.fill();
             if (window.GameTextures?.drawSprite(ctx, 'pirate-boat', -48, -45, 96, 76)) {
@@ -1152,8 +1181,8 @@ class Game {
         this.lastAttackAt = 0;
         this.shotTracers = [];
         
-        this.worldWidth = 120;
-        this.worldHeight = 120;
+        this.worldWidth = 180;
+        this.worldHeight = 180;
         this.tileSize = 32;
 
         window.addEventListener('resize', () => {
@@ -1173,11 +1202,11 @@ class Game {
         if (window.ISLAND_HARDCORE_MODE) this.world.noise = new ValueNoise(window.ISLAND_HARDCORE_SEED);
         this.world.generate();
         
-        let cx = this.worldWidth / 2 * this.tileSize;
-        let cy = this.worldHeight / 2 * this.tileSize;
+        let cx = 60 * this.tileSize;
+        let cy = 60 * this.tileSize;
         for (let r = 0; r < 20; r++) {
-            let tx = Math.floor(this.worldWidth/2) + r;
-            let ty = Math.floor(this.worldHeight/2);
+            let tx = 60 + r;
+            let ty = 60;
             let t = this.world.getTile(tx, ty);
             if (t >= 2 && t <= 4) {
                 cx = tx * this.tileSize;
@@ -1303,6 +1332,8 @@ class Game {
         if (!data) return;
         
         this.world = World.deserialize(data.world, this.worldWidth, this.worldHeight, this.tileSize);
+        this.worldWidth = this.world.width;
+        this.worldHeight = this.world.height;
         this.player = Player.deserialize(data.player);
         this.boat = data.boat || this.createStartingBoat();
         if (this.player.inBoat) {
@@ -1328,8 +1359,14 @@ class Game {
             }
         }
         
-        if (window.AnimalManager && data.animalManager) {
-            this.animalManager = window.AnimalManager.deserialize(data.animalManager);
+        if (window.AnimalManager) {
+            if (data.animalManager) {
+                this.animalManager = window.AnimalManager.deserialize(data.animalManager);
+            } else {
+                // Saves made while the animal system could not load have no animal data.
+                this.animalManager = new window.AnimalManager();
+                this.animalManager.init(this.world.tiles, this.tileSize, this.world.width, this.world.height);
+            }
         }
         this.pirateManager = PirateManager.deserialize(data.pirateManager);
         if (this.pirateManager.pirates.length === 0) this.pirateManager.init(this.world, this.player);
@@ -1664,7 +1701,7 @@ class Game {
         }
         
         if (this.animalManager) {
-            this.animalManager.update(dt, this.player.x, this.player.y, this.world.tiles, this.world.tileSize, this.world.resources, this.buildingSystem ? this.buildingSystem.buildings : []);
+            this.animalManager.update(dt, this.player.x, this.player.y, this.world.tiles, this.world.tileSize, this.world.resources, this.buildingSystem ? this.buildingSystem.buildings : [], this.world.width, this.world.height);
             if (window.GameTextures) {
                 for (const animal of this.animalManager.animals) window.GameTextures.observeAnimal(animal);
                 for (const dog of this.animalManager.dogs) window.GameTextures.observeAnimal(dog);
@@ -1725,13 +1762,13 @@ class Game {
         }
 
         // Draw Fort Pirates & Raid Pirates
-        const allPirates = (this.fortPirates || []).concat(this.activeRaidPirates || []);
+        const allPirates = (this.fortPirates || []).concat(this.activeRaidPirates || [], this.megaSystem?.activeSiegePirates || []);
         for (const p of allPirates) {
             if (p.health > 0 && this.camera.isVisible(p.x, p.y)) {
                 const pos = this.camera.worldToScreen(p.x, p.y);
                 this.ctx.fillStyle = 'rgba(0,0,0,0.3)';
                 this.ctx.beginPath(); this.ctx.ellipse(pos.x, pos.y + 10, 10, 5, 0, 0, Math.PI * 2); this.ctx.fill();
-                if (!window.GameTextures?.drawSprite(this.ctx, 'pirate', pos.x - 25, pos.y - 47, 50, 64)) {
+                if (!window.GameTextures?.drawPirate(this.ctx, p, pos.x, pos.y + 17, 50, 64)) {
                 this.ctx.fillStyle = '#DC2626';
                 this.ctx.fillRect(pos.x - 8, pos.y - 6, 16, 16);
                 this.ctx.fillStyle = '#FBBF24';

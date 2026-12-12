@@ -259,7 +259,26 @@
             if(mist && Math.hypot(g.player.x-mist.x,g.player.y-mist.y)<260) {
                 ctx.save();ctx.fillStyle='rgba(190,220,215,.20)';ctx.fillRect(0,0,g.canvas.width,g.canvas.height);ctx.restore();
             }
-            for(const s of this.sites) if(cam.isVisible(s.x,s.y,80)) {const q=cam.worldToScreen(s.x,s.y);ctx.save();ctx.fillStyle=s.color;ctx.shadowColor=s.color;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(q.x,q.y-10,8+Math.sin(t*2)*2,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(s.looted?'Досліджено':s.label+' [E]',q.x,q.y-26);ctx.restore();}
+            for (const site of this.sites) if (cam.isVisible(site.x, site.y, 130)) {
+                const q = cam.worldToScreen(site.x, site.y);
+                ctx.save();
+                const volcano = site.id === 'volcano' && window.GameTextures?.drawSprite(ctx, 'volcano', q.x - 88, q.y - 105, 176, 150);
+                if (volcano) {
+                    for (let i = 0; i < 4; i++) {
+                        const rise = (t * 0.3 + i / 4) % 1;
+                        ctx.globalAlpha = (1 - rise) * 0.65; ctx.fillStyle = i % 2 ? '#ffb34d' : '#aab4b8';
+                        ctx.beginPath(); ctx.arc(q.x + Math.sin(t * 2 + i * 3) * 6, q.y - 81 - rise * 32, 2 + rise * 3, 0, Math.PI * 2); ctx.fill();
+                    }
+                    ctx.globalAlpha = 1;
+                } else {
+                    ctx.fillStyle = site.color; ctx.shadowColor = site.color; ctx.shadowBlur = 12;
+                    ctx.beginPath(); ctx.arc(q.x, q.y - 10, 8 + Math.sin(t * 2) * 2, 0, Math.PI * 2); ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+                ctx.fillStyle = site.color; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(site.looted ? 'Досліджено' : site.label + ' [E]', q.x, q.y - (volcano ? 110 : 26));
+                ctx.restore();
+            }
             if(g.megaSystem?.isDiving) for(const w of this.wrecks) if(cam.isVisible(w.x,w.y,100)) {const q=cam.worldToScreen(w.x,w.y);ctx.save();ctx.fillStyle='#876f50';ctx.fillRect(q.x-25,q.y-11,50,22);ctx.strokeStyle='#d0c19a';ctx.strokeRect(q.x-22,q.y-9,44,18);ctx.fillStyle='#d8f7ff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(w.looted?'Знайдені уламки':'Затонулий вантаж [E]',q.x,q.y-18);ctx.restore();}
             const b=this.boss,s=this.bossState;if(b?.active&&cam.isVisible(b.x,b.y,100)){const q=cam.worldToScreen(b.x,b.y);ctx.save();ctx.fillStyle='#617c7c';ctx.beginPath();ctx.arc(q.x,q.y-12,22,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9df1e1';ctx.fillRect(q.x-10,q.y-18,7,4);ctx.fillRect(q.x+3,q.y-18,7,4);if(s.windup>0){ctx.strokeStyle='#fb7185';ctx.lineWidth=3;ctx.beginPath();ctx.arc(q.x,q.y,100,0,Math.PI*2);ctx.stroke();}ctx.restore();}
             for(const pen of g.buildingSystem?.buildings||[])if(pen.type==='animal_pen'&&pen.farm&&cam.isVisible(pen.x,pen.y,90)){const q=cam.worldToScreen(pen.x,pen.y);ctx.save();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(`🐓 ${pen.farm.animals.length} · корм ${pen.farm.feed}`,q.x,q.y-47);ctx.restore();}

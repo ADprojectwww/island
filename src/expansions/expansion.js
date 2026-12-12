@@ -312,8 +312,12 @@ window.FogOfWar = class FogOfWar {
     static deserialize(data, worldW, worldH) {
         const f = new FogOfWar(worldW, worldH);
         if (data && data.open) {
+            const oldWidth = data.worldW || worldW;
+            const oldHeight = data.worldH || worldH;
             for (const idx of data.open) {
-                if (idx < f.explored.length) f.explored[idx] = 1;
+                if (!Number.isInteger(idx) || idx < 0 || idx >= oldWidth * oldHeight) continue;
+                const x = idx % oldWidth, y = Math.floor(idx / oldWidth);
+                if (x < worldW && y < worldH) f.explored[y * worldW + x] = 1;
             }
         }
         return f;
