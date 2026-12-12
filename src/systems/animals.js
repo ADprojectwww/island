@@ -41,6 +41,15 @@ window.Animal = class Animal {
             this.speed = 45; this.health = 15; this.maxHealth = 15; this.detectionRadius = 90;
         } else if (species === 'goat') {
             this.speed = 40; this.health = 50; this.maxHealth = 50; this.detectionRadius = 100;
+        } else if (species === 'deer') {
+            this.speed = 90; this.health = 45; this.maxHealth = 45; this.detectionRadius = 140;
+        } else if (species === 'wolf') {
+            this.speed = 78; this.health = 65; this.maxHealth = 65; this.detectionRadius = 140;
+        } else if (species === 'bear') {
+            this.speed = 55; this.health = 130; this.maxHealth = 130; this.detectionRadius = 110;
+            this.width = 32; this.height = 32;
+        } else if (species === 'monkey') {
+            this.speed = 95; this.health = 25; this.maxHealth = 25; this.detectionRadius = 120;
         }
         
         this.state = 'idle';
@@ -118,6 +127,26 @@ window.Animal = class Animal {
         } else if (this.species === 'parrot') {
             return { message: "Папуга кричить щось незрозуміле.", action: null };
         } else if (this.species === 'boar') {
+            return { message: "Дикий кабан сердито рохкає!", action: null };
+        } else if (this.species === 'deer') {
+            return { message: "Олень насторожено прислухається.", action: null };
+        } else if (this.species === 'wolf') {
+            return { message: "Вовк хижо скалить ікла!", action: null };
+        } else if (this.species === 'bear') {
+            return { message: "Ведмідь грізно реве!", action: null };
+        } else if (this.species === 'monkey') {
+            if (playerInventory && (playerInventory.hasItem('berry', 1) || playerInventory.hasItem('coconut', 1))) {
+                const gift = playerInventory.hasItem('coconut', 1) ? 'coconut' : 'berry';
+                playerInventory.removeItem(gift, 1);
+                this.trust = Math.min(100, this.trust + 40);
+                if (Math.random() < 0.65) {
+                    playerInventory.addItem('gold_coin', 1);
+                    return { message: "🐒 Мавпа зраділа частуванню та подарувала вам золоту монету!", action: 'feed' };
+                }
+                return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
+            }
+            return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
+        }
             return { message: "Кабан виглядає агресивним!", action: null };
         } else if (this.species === 'chicken') {
             if (playerInventory && playerInventory.hasItem('berry_seeds', 1)) {
@@ -202,6 +231,26 @@ window.Animal = class Animal {
                 this.targetY = this.y + Math.sin(angle) * 200;
             }
         } else if (this.species === 'boar') {
+            return { message: "Дикий кабан сердито рохкає!", action: null };
+        } else if (this.species === 'deer') {
+            return { message: "Олень насторожено прислухається.", action: null };
+        } else if (this.species === 'wolf') {
+            return { message: "Вовк хижо скалить ікла!", action: null };
+        } else if (this.species === 'bear') {
+            return { message: "Ведмідь грізно реве!", action: null };
+        } else if (this.species === 'monkey') {
+            if (playerInventory && (playerInventory.hasItem('berry', 1) || playerInventory.hasItem('coconut', 1))) {
+                const gift = playerInventory.hasItem('coconut', 1) ? 'coconut' : 'berry';
+                playerInventory.removeItem(gift, 1);
+                this.trust = Math.min(100, this.trust + 40);
+                if (Math.random() < 0.65) {
+                    playerInventory.addItem('gold_coin', 1);
+                    return { message: "🐒 Мавпа зраділа частуванню та подарувала вам золоту монету!", action: 'feed' };
+                }
+                return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
+            }
+            return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
+        }
             if (distToPlayer < this.detectionRadius) {
                 this.setState('attack');
                 this.targetX = playerX;
@@ -227,6 +276,29 @@ window.Animal = class Animal {
                     this.targetX = this.x + Math.cos(angle) * 80;
                     this.targetY = this.y + Math.sin(angle) * 80;
                 }
+            }
+        } else if (this.species === 'deer' || (this.species === 'monkey' && this.trust < 40)) {
+            if (distToPlayer < this.detectionRadius) {
+                this.setState('flee');
+                const angle = Math.atan2(this.y - playerY, this.x - playerX);
+                this.targetX = this.x + Math.cos(angle) * 140;
+                this.targetY = this.y + Math.sin(angle) * 140;
+            }
+        } else if (this.species === 'wolf' || this.species === 'bear') {
+            if (distToPlayer < this.detectionRadius) {
+                this.setState('attack');
+                this.targetX = playerX;
+                this.targetY = playerY;
+                if (distToPlayer < 32 && window.game && window.game.player) {
+                    if (Math.random() < dt) {
+                        const dmg = this.species === 'bear' ? 12 : 7;
+                        window.game.player.health = Math.max(0, window.game.player.health - dmg);
+                        window.game.showNotification?.(this.species === 'bear' ? '🐻 Ведмідь завдав сильного удару!' : '🐺 Вовк вкусив вас!', 'danger');
+                    }
+                }
+            } else if (this.state === 'attack' && distToPlayer > this.detectionRadius * 1.5) {
+                this.setState('idle');
+                this.stateTimer = 2;
             }
         }
 
@@ -332,6 +404,26 @@ window.Animal = class Animal {
         } else if (this.species === 'parrot') {
             this.drawParrot(ctx);
         } else if (this.species === 'boar') {
+            return { message: "Дикий кабан сердито рохкає!", action: null };
+        } else if (this.species === 'deer') {
+            return { message: "Олень насторожено прислухається.", action: null };
+        } else if (this.species === 'wolf') {
+            return { message: "Вовк хижо скалить ікла!", action: null };
+        } else if (this.species === 'bear') {
+            return { message: "Ведмідь грізно реве!", action: null };
+        } else if (this.species === 'monkey') {
+            if (playerInventory && (playerInventory.hasItem('berry', 1) || playerInventory.hasItem('coconut', 1))) {
+                const gift = playerInventory.hasItem('coconut', 1) ? 'coconut' : 'berry';
+                playerInventory.removeItem(gift, 1);
+                this.trust = Math.min(100, this.trust + 40);
+                if (Math.random() < 0.65) {
+                    playerInventory.addItem('gold_coin', 1);
+                    return { message: "🐒 Мавпа зраділа частуванню та подарувала вам золоту монету!", action: 'feed' };
+                }
+                return { message: "🐒 Мавпа задоволено з'їла ласощі!", action: 'feed' };
+            }
+            return { message: "🐒 Мавпа випрошує ягоди або кокос.", action: null };
+        }
             this.drawBoar(ctx);
         } else if (this.species === 'wild_dog') {
             this.drawDog(ctx, this.colorIndex, false);
@@ -339,6 +431,14 @@ window.Animal = class Animal {
             this.drawChicken(ctx);
         } else if (this.species === 'goat') {
             this.drawGoat(ctx);
+        } else if (this.species === 'deer') {
+            this.drawDeer(ctx);
+        } else if (this.species === 'wolf') {
+            this.drawWolf(ctx);
+        } else if (this.species === 'bear') {
+            this.drawBear(ctx);
+        } else if (this.species === 'monkey') {
+            this.drawMonkey(ctx);
         }
 
         if (this.state === 'sleep') {
@@ -348,6 +448,55 @@ window.Animal = class Animal {
         }
 
         ctx.restore();
+    }
+
+    drawDeer(ctx) {
+        ctx.fillStyle = '#B45309';
+        ctx.beginPath(); ctx.ellipse(0, 3, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#D97706';
+        ctx.beginPath(); ctx.arc(10, -5, 5, 0, Math.PI * 2); ctx.fill();
+        // Роги
+        ctx.strokeStyle = '#78350F'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(10, -9); ctx.lineTo(13, -16); ctx.moveTo(11, -13); ctx.lineTo(16, -15); ctx.stroke();
+        // Ноги
+        ctx.strokeStyle = '#92400E'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-7, 8); ctx.lineTo(-7, 14); ctx.moveTo(7, 8); ctx.lineTo(7, 14); ctx.stroke();
+    }
+
+    drawWolf(ctx) {
+        ctx.fillStyle = '#64748B';
+        ctx.beginPath(); ctx.ellipse(0, 3, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#94A3B8';
+        ctx.beginPath(); ctx.arc(10, -2, 6, 0, Math.PI * 2); ctx.fill();
+        // Вуха та очі
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.moveTo(7, -7); ctx.lineTo(9, -13); ctx.lineTo(12, -7); ctx.fill();
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath(); ctx.arc(12, -3, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    drawBear(ctx) {
+        ctx.fillStyle = '#451A03';
+        ctx.beginPath(); ctx.ellipse(0, 2, 16, 12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath(); ctx.arc(13, -4, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#451A03';
+        ctx.beginPath(); ctx.arc(10, -11, 3, 0, Math.PI * 2); ctx.arc(16, -11, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#D97706';
+        ctx.beginPath(); ctx.arc(17, -2, 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    drawMonkey(ctx) {
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath(); ctx.ellipse(0, 3, 8, 9, 0, 0, Math.PI * 2); ctx.fill();
+        // Хвіст
+        ctx.strokeStyle = '#78350F'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(-6, 5); ctx.quadraticCurveTo(-15, -2, -12, -10); ctx.stroke();
+        // Голова і мордочка
+        ctx.fillStyle = '#92400E';
+        ctx.beginPath(); ctx.arc(3, -6, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FDE68A';
+        ctx.beginPath(); ctx.arc(4, -5, 3.5, 0, Math.PI * 2); ctx.fill();
     }
 
     drawChicken(ctx) {
@@ -1102,7 +1251,11 @@ window.AnimalManager = class AnimalManager {
             turtle: getRandomInt(4, 6),
             parrot: getRandomInt(3, 5),
             boar: getRandomInt(2, 3),
-            wild_dog: getRandomInt(3, 4)
+            wild_dog: getRandomInt(3, 4),
+            deer: getRandomInt(4, 6),
+            wolf: getRandomInt(2, 4),
+            bear: getRandomInt(1, 2),
+            monkey: getRandomInt(3, 5)
         };
 
         for (let species in spawnTarget) {
@@ -1131,6 +1284,10 @@ window.AnimalManager = class AnimalManager {
             if (species === 'wild_dog' && tile === 3) valid = true; // grass
             if (species === 'chicken' && (tile === 3 || tile === 2)) valid = true; // grass/beach
             if (species === 'goat' && (tile === 3 || tile === 4)) valid = true; // grass/forest
+            if (species === 'deer' && (tile === 3 || tile === 4)) valid = true; // grass/forest
+            if (species === 'wolf' && (tile === 4 || tile === 3)) valid = true; // forest/grass
+            if (species === 'bear' && (tile === 4 || tile === 5)) valid = true; // forest/rock
+            if (species === 'monkey' && tile === 4) valid = true; // jungle/forest
             
             if (valid) {
                 const wx = tx * tileSize + tileSize/2;
@@ -1160,7 +1317,7 @@ window.AnimalManager = class AnimalManager {
         if (this.spawnTimer > 300) { // Every 5 game minutes
             this.spawnTimer = 0;
             if (this.animals.length < 15 && worldW && worldH) {
-                const speciesList = ['rabbit', 'turtle', 'parrot', 'boar', 'wild_dog', 'chicken', 'goat'];
+                const speciesList = ['rabbit', 'turtle', 'parrot', 'boar', 'wild_dog', 'chicken', 'goat', 'deer', 'wolf', 'bear', 'monkey'];
                 const sp = speciesList[Math.floor(Math.random() * speciesList.length)];
                 this.spawnAnimal(sp, worldTiles, tileSize, worldW, worldH);
             }
@@ -1204,7 +1361,7 @@ window.AnimalManager = class AnimalManager {
         if (animal.health > 0) return false;
 
         this.animals.splice(this.animals.indexOf(animal), 1);
-        const meatCount = { boar: 3, goat: 2, rabbit: 1, turtle: 1, parrot: 1, chicken: 1, wild_dog: 1 }[animal.species] || 1;
+        const meatCount = { boar: 3, goat: 2, rabbit: 1, turtle: 1, parrot: 1, chicken: 1, wild_dog: 1, deer: 3, wolf: 2, bear: 5, monkey: 1 }[animal.species] || 1;
         const added = game.player.inventory.addItem('meat', meatCount);
         if (added < meatCount) {
             game.world.addDroppedItem('meat', meatCount - added, animal.x, animal.y);

@@ -136,6 +136,64 @@
             this.waterspoutEscapeCd = 0;
             this.autumnStormCd = 20;
             this.windLines = [];
+
+            // Скрині після шторму
+            this._wasStorm = false;
+            this.stormChests = []; // [{ x, y, opened }]
+
+            // Вулкан на головному острові
+            this.volcano = null; // { x, y, harvestCd, eruptCd, eruptingTimer, burnCd }
+            this._initVolcano();
+
+            // Водоспад на головному острові
+            this.waterfall = null; // { x, y, bottleCd }
+            this._initWaterfall();
+        }
+
+        _initWaterfall() {
+            const w = this.game.world;
+            if (!w || !w.tiles) return;
+            const ts = w.tileSize || 32;
+            let best = null;
+            for (const targetTile of [5, 4, 3]) {
+                for (let ty = 42; ty <= 68 && !best; ty++) {
+                    for (let tx = 38; tx <= 58 && !best; tx++) {
+                        if (w.getTile(tx, ty) === targetTile) {
+                            best = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
+                        }
+                    }
+                }
+                if (best) break;
+            }
+            if (!best) best = { x: 48 * ts + 16, y: 54 * ts + 16 };
+            this.waterfall = { x: best.x, y: best.y, bottleCd: 0 };
+        }
+
+        _initVolcano() {
+            const w = this.game.world;
+            if (!w || !w.tiles) return;
+            const ts = w.tileSize || 32;
+            let best = null;
+            // Шукаємо найвищу точку (скеля 5, потім ліс 4) у північно-східній частині головного острова
+            for (const targetTile of [5, 4]) {
+                for (let ty = 38; ty <= 66 && !best; ty++) {
+                    for (let tx = 64; tx <= 86 && !best; tx++) {
+                        if (w.getTile(tx, ty) === targetTile) {
+                            best = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
+                        }
+                    }
+                }
+                if (best) break;
+            }
+            if (!best) best = { x: 72 * ts + 16, y: 50 * ts + 16 };
+            this.volcano = {
+                x: best.x,
+                y: best.y,
+                harvestCd: 0,
+                eruptCd: 150,
+                eruptingTimer: 0,
+                burnCd: 0
+            };
         }
 
         getCurrentSeason() {
@@ -161,6 +219,106 @@
             this._updateSolarEclipse(dt, p);
             this._updateGenerators(dt);
             this._updateTelescope(dt, p);
+            this._updateStormChests(dt, p);
+            this._updateVolcanoLandmark(dt, p);
+            this._updateWaterfall(dt, p);
+        }
+
+        // ── 9. Водоспад на острові ─────────────────────────────
+        _updateWaterfall(dt, p) {
+            if (!this.waterfall) {
+                this._initWaterfall();
+                if (!this.waterfall) return;
+            }
+            const wf = this.waterfall;
+            if (wf.bottleCd > 0) wf.bottleCd = Math.max(0, wf.bottleCd - dt);
+            if (Math.random() < dt * 7) {
+                this.game.spawnParticles(
+                    wf.x + (Math.random() - 0.5) * 24,
+                    wf.y + 18,
+                    Math.random() < 0.5 ? '#38BDF8' : '#E0F2FE',
+                    1
+                );
+            }
+        }
+
+        // ── 7. Скриня з лутом після шторму ───────────────────────
+        _updateStormChests(dt, p) {
+            const isStorm = this.game.weatherSystem?.current === 'storm';
+            if (this._wasStorm && !isStorm) {
+                if (Math.random() < 0.60 && this.stormChests.length < 6) {
+                    const w = this.game.world;
+                    let sx = p.x + 140, sy = p.y + 80;
+                    if (w) {
+                        for (let attempt = 0; attempt < 50; attempt++) {
+                            const ang = Math.random() * Math.PI * 2;
+                            const dist = 160 + Math.random() * 340;
+                            const cx = p.x + Math.cos(ang) * dist;
+                            const cy = p.y + Math.sin(ang) * dist;
+                            const tile = w.getTileAtWorld(cx, cy);
+                            if (tile === 2 || tile === 3) {
+                                sx = cx; sy = cy;
+                                break;
+                            }
+                        }
+                    }
+                    this.stormChests.push({ x: sx, y: sy, opened: false });
+                    this.game.showNotification('🌩️ Після шторму на берег викинуло сундук з лутом!', 'success');
+                }
+            }
+            this._wasStorm = isStorm;
+        }
+
+        // ── 8. Вулкан на острові ───────────────────────────────
+        _updateVolcanoLandmark(dt, p) {
+            if (!this.volcano) {
+                this._initVolcano();
+                if (!this.volcano) return;
+            }
+            const v = this.volcano;
+            if (v.harvestCd > 0) v.harvestCd = Math.max(0, v.harvestCd - dt);
+            if (v.burnCd > 0) v.burnCd = Math.max(0, v.burnCd - dt);
+
+            const dist = Math.hypot(p.x - v.x, p.y - v.y);
+            if (dist < 170) {
+                this.bodyTemp = Math.min(100, this.bodyTemp + 20 * dt);
+            }
+            if (dist < 34 && v.burnCd <= 0 && !this.game.megaSystem?.inPlayerBunker) {
+                v.burnCd = 1.2;
+                p.health = Math.max(0, p.health - 8);
+                this.game.showNotification('🔥 Кратер вулкану! Лава обпікає!', 'danger');
+                if (window.soundSystem) window.soundSystem.playHurt();
+            }
+
+            if (Math.random() < dt * 5) {
+                this.game.spawnParticles(
+                    v.x + (Math.random() - 0.5) * 26,
+                    v.y - 12,
+                    Math.random() < 0.5 ? '#F97316' : '#64748B',
+                    1
+                );
+            }
+
+            v.eruptCd -= dt;
+            if (v.eruptCd <= 0) {
+                v.eruptCd = 160 + Math.random() * 80;
+                v.eruptingTimer = 6.0;
+                this.game.showNotification('🌋 ВУЛКАН ПРОКИНУВСЯ! Навколо кратера розлітаються уламки сірки та обсидіану!', 'warning');
+                if (this.game.world) {
+                    for (let k = 0; k < 4; k++) {
+                        const a = Math.random() * Math.PI * 2;
+                        const r = 65 + Math.random() * 75;
+                        const id = Math.random() < 0.5 ? 'sulfur' : 'obsidian_shard';
+                        this.game.world.addDroppedItem(id, 1, v.x + Math.cos(a) * r, v.y + Math.sin(a) * r);
+                    }
+                }
+            }
+            if (v.eruptingTimer > 0) {
+                v.eruptingTimer -= dt;
+                if (Math.random() < dt * 16) {
+                    this.game.spawnParticles(v.x + (Math.random() - 0.5) * 32, v.y - 18, '#EF4444', 2);
+                }
+            }
         }
 
         // ── 1. Повноцінні 4 Сезони (Весна, Літо, Осінь, Зима) ──────
@@ -693,6 +851,65 @@
         handleInteraction(p) {
             if (this.extinguishNearestFire(p)) return true;
 
+            // Скриня після шторму [E]
+            const chestIdx = this.stormChests.findIndex(c => !c.opened && Math.hypot(c.x - p.x, c.y - p.y) < 60);
+            if (chestIdx >= 0) {
+                const chest = this.stormChests[chestIdx];
+                chest.opened = true;
+                const inv = p.inventory;
+                const lootPool = [
+                    { id: 'gold_coin', count: 2 + Math.floor(Math.random() * 4) },
+                    { id: 'pearl', count: 1 + Math.floor(Math.random() * 3) },
+                    { id: 'canned_food', count: 1 + Math.floor(Math.random() * 2) },
+                    { id: 'ammo', count: 6 + Math.floor(Math.random() * 7) },
+                    { id: 'metal_scrap', count: 2 + Math.floor(Math.random() * 3) },
+                    { id: 'fuel', count: 1 }
+                ];
+                if (Math.random() < 0.35) lootPool.push({ id: 'rare_material', count: 1 });
+                for (const item of lootPool) {
+                    if (inv) {
+                        const added = inv.addItem(item.id, item.count);
+                        if (added < item.count && this.game.world) {
+                            this.game.world.addDroppedItem(item.id, item.count - added, chest.x, chest.y);
+                        }
+                    }
+                }
+                this.game.spawnParticles(chest.x, chest.y, '#FACC15', 24);
+                this.game.showNotification('🎁 Ви відкрили штормовий сундук! Отримано цінний лут!', 'success');
+                return true;
+            }
+
+            // Вулкан [E] — видобуток сірки та обсидіану біля кратера
+            if (this.volcano && Math.hypot(this.volcano.x - p.x, this.volcano.y - p.y) < 95) {
+                if (this.volcano.harvestCd > 0) {
+                    this.game.showNotification(`🌋 Порода ще гаряча! Зачекайте ${Math.ceil(this.volcano.harvestCd)}с.`, 'warning');
+                    return true;
+                }
+                this.volcano.harvestCd = 45;
+                p.inventory?.addItem('sulfur', 2 + Math.floor(Math.random() * 2));
+                p.inventory?.addItem('obsidian_shard', 1 + Math.floor(Math.random() * 2));
+                p.inventory?.addItem('stone', 2);
+                if (window.soundSystem) window.soundSystem.playMine();
+                this.game.spawnParticles(this.volcano.x, this.volcano.y, '#FB923C', 20);
+                this.game.showNotification('🌋 Ви добули сірку, обсидіан і каміння біля кратера вулкану!', 'success');
+                return true;
+            }
+
+            // Водоспад [E] — напитися та набрати чистої води
+            if (this.waterfall && Math.hypot(this.waterfall.x - p.x, this.waterfall.y - p.y) < 80) {
+                p.thirst = Math.min(p.maxThirst, p.thirst + 35);
+                p.energy = Math.min(p.maxEnergy, p.energy + 10);
+                if (this.waterfall.bottleCd <= 0) {
+                    this.waterfall.bottleCd = 10;
+                    p.inventory?.addItem('water', 1);
+                    this.game.showNotification('💧 Ви напилися з водоспаду й набрали чистої води!', 'success');
+                } else {
+                    this.game.showNotification('💧 Ви освіжилися біля водоспаду! (+35 спраги)', 'info');
+                }
+                this.game.spawnParticles(this.waterfall.x, this.waterfall.y + 16, '#38BDF8', 16);
+                return true;
+            }
+
             // Тимчасова печера від землетрусу
             for (const cave of this.tempCaves) {
                 if (!cave.looted && Math.hypot(cave.x - p.x, cave.y - p.y) < 55) {
@@ -745,6 +962,111 @@
             const w = this.game.canvas?.width || window.innerWidth;
             const h = this.game.canvas?.height || window.innerHeight;
             const bs = this.game.buildingSystem;
+
+            // 0) Вулкан
+            if (this.volcano && camera.isVisible(this.volcano.x, this.volcano.y, 120)) {
+                const pos = camera.worldToScreen(this.volcano.x, this.volcano.y);
+                const pulse = 1 + Math.sin(performance.now() / 260) * 0.12;
+                ctx.save();
+                // Основа гори вулкану
+                ctx.fillStyle = '#292524';
+                ctx.beginPath();
+                ctx.moveTo(pos.x - 62, pos.y + 34);
+                ctx.lineTo(pos.x - 24, pos.y - 28);
+                ctx.lineTo(pos.x + 24, pos.y - 28);
+                ctx.lineTo(pos.x + 62, pos.y + 34);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = '#57534E';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Потоки лави по схилах
+                ctx.strokeStyle = '#EA580C';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(pos.x - 6, pos.y - 20);
+                ctx.quadraticCurveTo(pos.x - 16, pos.y + 4, pos.x - 22, pos.y + 26);
+                ctx.moveTo(pos.x + 8, pos.y - 18);
+                ctx.quadraticCurveTo(pos.x + 18, pos.y + 6, pos.x + 20, pos.y + 28);
+                ctx.stroke();
+
+                // Кратер з киплячою лавою
+                ctx.fillStyle = '#451A03';
+                ctx.beginPath(); ctx.ellipse(pos.x, pos.y - 26, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#F97316';
+                ctx.beginPath(); ctx.ellipse(pos.x, pos.y - 26, 17 * pulse, 7 * pulse, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#FDE047';
+                ctx.beginPath(); ctx.ellipse(pos.x, pos.y - 26, 9 * pulse, 3.5 * pulse, 0, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#FED7AA';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                const nearVolc = this.game.player && Math.hypot(this.game.player.x - this.volcano.x, this.game.player.y - this.volcano.y) < 95;
+                ctx.fillText(nearVolc ? '🌋 [E] Добути сірку й обсидіан' : '🌋 Вулкан', pos.x, pos.y - 44);
+                ctx.restore();
+            }
+
+            // 0.5) Скрині після шторму
+            for (const c of this.stormChests) {
+                if (c.opened || !camera.isVisible(c.x, c.y, 50)) continue;
+                const pos = camera.worldToScreen(c.x, c.y);
+                ctx.save();
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.beginPath(); ctx.arc(pos.x, pos.y, 20, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#92400E';
+                ctx.fillRect(pos.x - 14, pos.y - 10, 28, 20);
+                ctx.fillStyle = '#FACC15';
+                ctx.fillRect(pos.x - 14, pos.y - 2, 28, 4);
+                ctx.fillRect(pos.x - 3, pos.y - 5, 6, 8);
+                const near = this.game.player && Math.hypot(this.game.player.x - c.x, this.game.player.y - c.y) < 60;
+                if (near) {
+                    ctx.fillStyle = '#FEF08A';
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('🎁 [E] Штормовий сундук', pos.x, pos.y - 18);
+                }
+                ctx.restore();
+            }
+
+            // 0.7) Водоспад
+            if (this.waterfall && camera.isVisible(this.waterfall.x, this.waterfall.y, 110)) {
+                const pos = camera.worldToScreen(this.waterfall.x, this.waterfall.y);
+                const flow = (performance.now() / 180) % 24;
+                ctx.save();
+                // Скеля зверху
+                ctx.fillStyle = '#475569';
+                ctx.beginPath();
+                ctx.ellipse(pos.x, pos.y - 26, 32, 14, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // Озерце знизу
+                ctx.fillStyle = '#0284C7';
+                ctx.beginPath();
+                ctx.ellipse(pos.x, pos.y + 24, 38, 15, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#BAE6FD';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // Потік води
+                ctx.fillStyle = '#38BDF8';
+                ctx.fillRect(pos.x - 14, pos.y - 24, 28, 46);
+                ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+                for (let s = -1; s <= 1; s++) {
+                    const y1 = pos.y - 22 + ((flow + (s + 1) * 8) % 38);
+                    ctx.fillRect(pos.x + s * 8 - 2, y1, 4, 10);
+                }
+                // Піна біля підніжжя
+                ctx.fillStyle = '#F0F9FF';
+                ctx.beginPath();
+                ctx.ellipse(pos.x, pos.y + 20, 20 + Math.sin(performance.now() / 160) * 3, 6, 0, 0, Math.PI * 2);
+                ctx.fill();
+                const nearWf = this.game.player && Math.hypot(this.game.player.x - this.waterfall.x, this.game.player.y - this.waterfall.y) < 80;
+                ctx.fillStyle = '#BAE6FD';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(nearWf ? '💧 [E] Напитися / Набрати води' : '💧 Водоспад', pos.x, pos.y - 46);
+                ctx.restore();
+            }
 
             // 1) Будівлі: Генератор і Телескоп
             if (bs) {
