@@ -114,6 +114,7 @@
             this.cannonBalls = [];
             this.cannonCd = 0;
             this._prevPos = null;
+            this.moving = false;
         }
 
         spawnShipNearPlayer() {
@@ -130,11 +131,15 @@
                         const tx = ptx + dx, ty = pty + dy;
                         if (tx < 1 || ty < 1 || tx >= w.width - 1 || ty >= w.height - 1) continue;
                         const t = w.getTile(tx, ty);
-                        if (t === 1 || t === 0) waterPos = { x: tx * ts + ts / 2, y: ty * ts + ts / 2 };
+                        const x = tx * ts + ts / 2, y = ty * ts + ts / 2;
+                        if ((t === 1 || t === 0) && Math.hypot(x - p.x, y - p.y) <= 75 && w.isBoatNavigable(x, y, 24, 24, this.game.buildingSystem)) waterPos = { x, y };
                     }
                 }
             }
-            if (!waterPos) waterPos = { x: p.x + 64, y: p.y + 64 };
+            if (!waterPos) {
+                this.game.showNotification('Поблизу немає достатньо води для корабля.', 'warning');
+                return false;
+            }
             this.ship = {
                 x: waterPos.x, y: waterPos.y, angle: 0,
                 style: 'caravel', sailColor: '#F8FAFC',
@@ -198,6 +203,7 @@
                 return;
             }
 
+            this.moving = false;
             if (p.inCustomShip) {
                 const mv = this.game.input ? this.game.input.getMovement() : { x: 0, y: 0 };
                 const spd = this.ship.style === 'frigate' ? 195 : 165;
@@ -205,10 +211,11 @@
                     const nx = this.ship.x + mv.x * spd * dt;
                     const ny = this.ship.y + mv.y * spd * dt;
                     const t = this.game.world?.getTileAtWorld(nx, ny);
-                    if (t === 0 || t === 1) {
+                    if ((t === 0 || t === 1) && this.game.world.isBoatNavigable(nx, ny, 24, 24, this.game.buildingSystem)) {
                         this.ship.x = nx;
                         this.ship.y = ny;
                         this.ship.angle = Math.atan2(mv.y, mv.x);
+                        this.moving = true;
                     }
                 }
                 p.x = this.ship.x;
@@ -287,9 +294,11 @@
             if (this.ship && camera.isVisible(this.ship.x, this.ship.y, 90)) {
                 const sp = camera.worldToScreen(this.ship.x, this.ship.y);
                 ctx.save();
-                ctx.translate(sp.x, sp.y);
-                ctx.rotate(this.ship.angle);
-                if (!(this.ship.style === 'caravel' && this.ship.sailColor === '#F8FAFC' && window.GameTextures?.drawSprite(ctx, 'custom-ship', -58, -49, 116, 98))) {
+                window.GameTextures?.drawWake(ctx, sp.x, sp.y, this.ship.angle, this.moving);
+                ctx.translate(sp.x, sp.y + Math.sin((window.GameTextures?.time || 0) * 2) * 1.2);
+                if (!(this.ship.style === 'caravel' && this.ship.sailColor === '#F8FAFC' && window.GameTextures?.drawShip(ctx, 'ship-directions', 0, -12, 128, 110, this.ship.angle))) {
+                ctx.save();
+                if (Math.cos(this.ship.angle) < 0) ctx.scale(-1, 1);
                 const hullColors = { caravel: '#78350F', frigate: '#475569', galleon: '#7F1D1D', yacht: '#E2E8F0' };
                 ctx.fillStyle = hullColors[this.ship.style] || '#78350F';
                 ctx.beginPath();
@@ -304,10 +313,11 @@
                 // Вітрило
                 ctx.fillStyle = this.ship.sailColor || '#F8FAFC';
                 ctx.beginPath(); ctx.ellipse(4, 0, 7, 20, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
                 }
                 // Гармата
                 if (this.ship.modules.cannon) {
-                    ctx.fillStyle = '#1E293B'; ctx.fillRect(20, -3, 18, 6);
+                    ctx.save(); ctx.rotate(this.ship.angle); ctx.fillStyle = '#1E293B'; ctx.fillRect(20, -3, 18, 6); ctx.restore();
                 }
                 ctx.restore();
             }
@@ -1053,11 +1063,22 @@
 
             // Власний корабель
             if (p.inCustomShip) {
-                p.inCustomShip = false;
-                this.showNotification('⛵ Ви зійшли з корабля.', 'info');
+                const ts = this.world.tileSize;
+                let shore = null;
+                for (let radius = 1; radius <= 3 && !shore; radius++) {
+                    for (let dy = -radius; dy <= radius && !shore; dy++) for (let dx = -radius; dx <= radius; dx++) {
+                        const x = p.x + dx * ts, y = p.y + dy * ts;
+                        if (Math.hypot(x - p.x, y - p.y) > 96 || this.world.getTileAtWorld(x, y) < 2) continue;
+                        if (this.world.isWalkable(x, y, p.width, p.height, this.buildingSystem, x, y)) { shore = { x, y }; break; }
+                    }
+                }
+                if (!shore) { this.showNotification('Підійдіть ближче до берега, щоб висадитися.', 'warning'); return; }
+                p.x = shore.x; p.y = shore.y; p.inCustomShip = false;
+                this.showNotification('⛵ Ви зійшли з корабля на берег.', 'info');
                 return;
             }
             if (this.customShip?.ship && Math.hypot(p.x - this.customShip.ship.x, p.y - this.customShip.ship.y) < 75) {
+                p.inBoat = false;
                 p.inCustomShip = true;
                 this.showNotification('🚢 Ви за штурвалом власного корабля! [K] — у каюту, [U] — майстерня', 'success');
                 return;
@@ -1077,17 +1098,22 @@
 
         const origSave = Game.prototype.saveGame;
         Game.prototype.saveGame = function () {
-            origSave.call(this);
-            if (!window.SaveManager) return;
+            const saved = origSave.call(this);
+            if (!saved || !window.SaveManager) return saved;
             const raw = window.SaveManager.load() || {};
             raw.shipsAndAnomalies = {
                 ship: this.customShip?.ship || null,
+                onShip: !!(this.player?.inCustomShip || this.customShip?.playerInsideCabin),
                 sub: this.miniSub?.sub || null,
                 anomalies: this.anomalyZones?.anomalies || [],
                 portals: this.anomalyZones?.portals || [],
                 buriedArtifacts: this.anomalyZones?.buriedArtifacts || []
             };
-            window.SaveManager.rawSave(raw);
+            if (raw.shipsAndAnomalies.onShip && raw.shipsAndAnomalies.ship && raw.player) {
+                raw.player.x = raw.shipsAndAnomalies.ship.x;
+                raw.player.y = raw.shipsAndAnomalies.ship.y;
+            }
+            return window.SaveManager.rawSave(raw);
         };
 
         const origLoad = Game.prototype.loadFromSave;
@@ -1100,6 +1126,11 @@
             if (raw?.shipsAndAnomalies) {
                 const sa = raw.shipsAndAnomalies;
                 this.customShip.ship = sa.ship || null;
+                if (sa.onShip && this.customShip.ship && this.player) {
+                    this.player.inCustomShip = true;
+                    this.player.x = this.customShip.ship.x; this.player.y = this.customShip.ship.y;
+                    this.camera.x = this.player.x; this.camera.y = this.player.y;
+                }
                 this.miniSub.sub = sa.sub || null;
                 if (sa.anomalies?.length) { this.anomalyZones.anomalies = sa.anomalies; this.anomalyZones._initialized = true; }
                 if (sa.portals?.length) this.anomalyZones.portals = sa.portals;

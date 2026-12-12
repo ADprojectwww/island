@@ -407,7 +407,7 @@ class Player {
         }
     }
     draw(ctx, camera) {
-        if (this.inBoat) return;
+        if (this.inBoat || this.inCustomShip || this.inSubmarine) return;
         if (window.GameTextures?.drawPlayer(ctx, this, camera)) return;
         let pos = camera.worldToScreen(this.x, this.y);
         ctx.save();
@@ -1017,10 +1017,9 @@ class PirateManager {
             const pos = camera.worldToScreen(pirate.x, pirate.y);
             ctx.save();
             ctx.translate(pos.x, pos.y);
-            ctx.rotate(pirate.heading + Math.sin((window.GameTextures?.time || 0) * 2 + pirate.x * 0.01) * 0.035);
             ctx.fillStyle = 'rgba(0,0,0,0.28)';
             ctx.beginPath(); ctx.ellipse(2, 12, 27, 7, 0, 0, Math.PI * 2); ctx.fill();
-            if (window.GameTextures?.drawSprite(ctx, 'pirate-boat', -48, -45, 96, 76)) {
+            if (window.GameTextures?.drawShip(ctx, 'pirate-ship-directions', 0, -10, 110, 100, pirate.heading) || window.GameTextures?.drawSprite(ctx, 'pirate-boat', -48, -45, 96, 76)) {
                 ctx.restore();
                 continue;
             }
@@ -1928,14 +1927,15 @@ class Game {
         window.GameTextures?.drawWake(this.ctx, pos.x, pos.y, this.boat.heading || 0, this.player?.inBoat && this.player.moving);
         this.ctx.save();
         this.ctx.translate(pos.x, pos.y + bob);
-        this.ctx.rotate(this.boat.heading || 0);
         this.ctx.fillStyle = 'rgba(0,0,0,0.25)';
         this.ctx.beginPath(); this.ctx.ellipse(1, 14, 27, 7, 0, 0, Math.PI * 2); this.ctx.fill();
         this.ctx.save();
-        this.ctx.rotate(Math.PI / 2);
+        this.ctx.rotate((this.boat.heading || 0) + Math.PI / 2);
         const boatSprite = window.GameTextures?.drawSprite(this.ctx, 'player-boat', -32, -43, 64, 86);
         this.ctx.restore();
         if (!boatSprite) {
+        this.ctx.save();
+        this.ctx.rotate(this.boat.heading || 0);
         this.ctx.fillStyle = '#754022';
         this.ctx.beginPath(); this.ctx.moveTo(-30, 0); this.ctx.lineTo(-20, 12); this.ctx.lineTo(20, 12); this.ctx.lineTo(31, 0); this.ctx.lineTo(20, -7); this.ctx.lineTo(-20, -7); this.ctx.closePath(); this.ctx.fill();
         this.ctx.strokeStyle = '#3F2315'; this.ctx.lineWidth = 2; this.ctx.stroke();
@@ -1943,6 +1943,7 @@ class Game {
         this.ctx.fillStyle = '#F7E7C6';
         this.ctx.beginPath(); this.ctx.moveTo(-2, -34); this.ctx.quadraticCurveTo(11 + Math.sin((window.GameTextures?.time || 0) * 2.7) * 2, -27, 20, -16); this.ctx.quadraticCurveTo(7, -7, -2, -5); this.ctx.closePath(); this.ctx.fill();
         this.ctx.strokeStyle = '#D1B98B'; this.ctx.stroke();
+        this.ctx.restore();
         }
         if (this.player && this.player.inBoat && !window.GameTextures?.drawPassenger(this.ctx, -11, -7)) {
             this.ctx.fillStyle = '#1565C0'; this.ctx.fillRect(-15, -8, 8, 11);

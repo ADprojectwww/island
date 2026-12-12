@@ -15,7 +15,7 @@
         image.onerror = () => { console.warn(`Texture atlas unavailable: ${name}`); resolve(false); };
         image.src = `assets/textures/${name}-atlas.png`;
     }));
-    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple', 'volcano', 'waterfall', 'player-boat', 'custom-ship', 'cave-entrance'].map(name => new Promise(resolve => {
+    const spriteReady = ['buggy', 'guardian', 'astronomer', 'zombie', 'pirate-boat', 'pirate', 'helicopter', 'temple', 'volcano', 'waterfall', 'player-boat', 'custom-ship', 'cave-entrance', 'ship-directions', 'pirate-ship-directions'].map(name => new Promise(resolve => {
         const image = new Image();
         image.onload = () => { sprites[name] = image; resolve(true); };
         image.onerror = () => { console.warn(`Sprite unavailable: ${name}`); resolve(false); };
@@ -292,6 +292,18 @@
         },
         advance(dt) { if (Number.isFinite(dt) && dt > 0) animationTime += Math.min(dt, 0.1); },
         resetAnimation() { animationTime = 0; animalMotion = new WeakMap(); playerMotion = new WeakMap(); planeFlights = new WeakMap(); pirateMotion = new WeakMap(); },
+        // Directional views keep a ship's mast vertical instead of rotating
+        // the entire three-quarter-view illustration on its side.
+        drawShip(ctx, name, x, y, width, height, heading) {
+            const image = sprites[name];
+            if (!image || !image.complete || !image.naturalWidth) return false;
+            const angle = Number.isFinite(heading) ? heading : 0;
+            const dx = Math.cos(angle), dy = Math.sin(angle);
+            const cell = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 1) : (dy >= 0 ? 2 : 3);
+            const sw = image.naturalWidth / 2, sh = image.naturalHeight / 2;
+            ctx.drawImage(image, (cell % 2) * sw, Math.floor(cell / 2) * sh, sw, sh, x - width / 2, y - height / 2, width, height);
+            return true;
+        },
         drawPirate(ctx, pirate, x, y, width = 50, height = 64) {
             let motion = pirateMotion.get(pirate);
             if (!motion) {
